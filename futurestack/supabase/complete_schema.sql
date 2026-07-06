@@ -176,7 +176,7 @@ CREATE TABLE IF NOT EXISTS saved_stacks (
 CREATE TABLE IF NOT EXISTS newsletter_subscribers (
   id            uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
   email         text NOT NULL UNIQUE,
-  role          text,
+  role          text DEFAULT 'user',
   subscribed_at timestamptz DEFAULT now(),
   confirmed     boolean DEFAULT false,
   unsubscribed  boolean DEFAULT false
@@ -207,7 +207,7 @@ BEGIN
     NEW.id,
     NEW.raw_user_meta_data->>'full_name',
     NEW.raw_user_meta_data->>'avatar_url',
-    NEW.raw_user_meta_data->>'role'
+    'user'
   );
   RETURN NEW;
 END;

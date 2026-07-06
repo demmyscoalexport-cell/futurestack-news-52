@@ -364,7 +364,7 @@ CREATE TABLE IF NOT EXISTS profiles (
   id                       uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
   full_name                text,
   avatar_url               text,
-  role                     text,
+  role                     text DEFAULT 'user',
   bio                      text,
   website                  text,
   twitter                  text,
@@ -390,7 +390,7 @@ BEGIN
     NEW.id,
     NEW.raw_user_meta_data->>'full_name',
     NEW.raw_user_meta_data->>'avatar_url',
-    NEW.raw_user_meta_data->>'role'
+    'user'
   ) ON CONFLICT (id) DO NOTHING;
   RETURN NEW;
 END;
