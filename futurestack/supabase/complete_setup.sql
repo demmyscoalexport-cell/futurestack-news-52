@@ -288,7 +288,7 @@ CREATE POLICY "saved_stacks_service_role" ON saved_stacks FOR ALL USING (auth.ro
 -- 13. PROFILES (auto-created on signup)
 CREATE TABLE IF NOT EXISTS profiles (
   id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
-  full_name text, avatar_url text, role text, bio text, website text, twitter text,
+  full_name text, avatar_url text, role text DEFAULT 'user', bio text, website text, twitter text,
   ai_tool_score int DEFAULT 0, primary_goals text[] DEFAULT '{}',
   monthly_tool_budget int, team_size text, onboarding_completed boolean DEFAULT false,
   plan text DEFAULT 'free', stripe_customer_id text, stripe_subscription_id text,
@@ -310,7 +310,7 @@ CREATE OR REPLACE FUNCTION handle_new_user()
 RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 BEGIN
   INSERT INTO profiles (id, full_name, avatar_url, role)
-  VALUES (NEW.id, NEW.raw_user_meta_data->>'full_name', NEW.raw_user_meta_data->>'avatar_url', NEW.raw_user_meta_data->>'role')
+  VALUES (NEW.id, NEW.raw_user_meta_data->>'full_name', NEW.raw_user_meta_data->>'avatar_url', 'user')
   ON CONFLICT (id) DO NOTHING;
   RETURN NEW;
 END;

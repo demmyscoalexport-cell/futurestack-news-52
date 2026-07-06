@@ -188,7 +188,7 @@ create table if not exists profiles (
   id            uuid primary key references auth.users(id) on delete cascade,
   full_name     text,
   avatar_url    text,
-  role          text,
+  role          text default 'user',
   bio           text,
   website       text,
   twitter       text,
@@ -210,7 +210,7 @@ begin
     new.id,
     new.raw_user_meta_data->>'full_name',
     new.raw_user_meta_data->>'avatar_url',
-    new.raw_user_meta_data->>'role'
+    'user'
   );
   return new;
 end;
