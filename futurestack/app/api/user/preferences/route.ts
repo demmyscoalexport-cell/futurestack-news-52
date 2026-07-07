@@ -1,20 +1,33 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireUser } from "@/lib/auth/require-user";
+
+const preferencesSchema = z.object({
+  goals: z.array(z.string()).max(12).optional(),
+  monthlyBudget: z.coerce.number().int().min(0).max(100000).optional(),
+});
 
 export async function POST(req: NextRequest) {
   try {
     const auth = await requireUser();
     if ("error" in auth) return auth.error;
 
-    const body = await req.json();
+    const parsed = preferencesSchema.safeParse(await req.json());
+    if (!parsed.success) {
+      return NextResponse.json(
+        { success: false, error: "Invalid preferences payload" },
+        { status: 400 },
+      );
+    }
+
+    const { goals, monthlyBudget } = parsed.data;
     const supabase = createAdminClient();
     const { error } = await supabase
       .from("profiles")
       .update({
-        role: body.role || null,
-        primary_goals: body.goals ?? [],
-        monthly_tool_budget: body.monthlyBudget ?? 50,
+        primary_goals: goals ?? [],
+        monthly_tool_budget: monthlyBudget ?? 50,
         onboarding_completed: true,
       })
       .eq("id", auth.user.profileId);
