@@ -1,18 +1,37 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireUser } from "@/lib/auth/require-user";
+
+const preferencesSchema = z.object({
+  role: z
+    .enum([
+      "founder",
+      "developer",
+      "designer",
+      "marketer",
+      "student",
+      "agency",
+      "freelancer",
+      "creator",
+    ])
+    .or(z.literal(""))
+    .optional(),
+  goals: z.array(z.string()).optional(),
+  monthlyBudget: z.number().finite().optional(),
+});
 
 export async function POST(req: NextRequest) {
   try {
     const auth = await requireUser();
     if ("error" in auth) return auth.error;
 
-    const body = await req.json();
+    const body = preferencesSchema.parse(await req.json());
     const supabase = createAdminClient();
     const { error } = await supabase
       .from("profiles")
       .update({
-        role: body.role || null,
+        persona_role: body.role || null,
         primary_goals: body.goals ?? [],
         monthly_tool_budget: body.monthlyBudget ?? 50,
         onboarding_completed: true,
@@ -27,7 +46,14 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({ success: true });
-  } catch {
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      return NextResponse.json(
+        { success: false, error: "Invalid preferences payload" },
+        { status: 400 },
+      );
+    }
+
     return NextResponse.json(
       { success: false, error: "Failed to save preferences" },
       { status: 500 },

@@ -189,6 +189,7 @@ create table if not exists profiles (
   full_name     text,
   avatar_url    text,
   role          text,
+  persona_role  text,
   bio           text,
   website       text,
   twitter       text,
@@ -203,14 +204,29 @@ create table if not exists profiles (
 
 -- Auto-create profile on signup
 create or replace function handle_new_user()
-returns trigger language plpgsql security definer as $$
+returns trigger language plpgsql security definer set search_path = public as $$
 begin
-  insert into profiles (id, full_name, avatar_url, role)
+  insert into profiles (id, full_name, avatar_url, role, persona_role)
   values (
     new.id,
     new.raw_user_meta_data->>'full_name',
     new.raw_user_meta_data->>'avatar_url',
-    new.raw_user_meta_data->>'role'
+    'user',
+    case
+      when new.raw_user_meta_data->>'persona_role' in (
+        'founder',
+        'developer',
+        'designer',
+        'marketer',
+        'student',
+        'agency',
+        'freelancer',
+        'creator',
+        'saas-founder'
+      )
+      then new.raw_user_meta_data->>'persona_role'
+      else null
+    end
   );
   return new;
 end;
@@ -220,6 +236,34 @@ drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute procedure handle_new_user();
+
+alter table profiles
+  alter column role set default 'user';
+
+alter table profiles
+  drop constraint if exists profiles_role_authorization_check;
+
+alter table profiles
+  add constraint profiles_role_authorization_check
+  check (role in ('user', 'editor', 'admin'));
+
+create or replace function prevent_profile_role_change()
+returns trigger language plpgsql as $$
+begin
+  if new.role is distinct from old.role
+     and auth.role() <> 'service_role' then
+    raise exception 'profiles.role can only be changed by service role';
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists protect_profile_role_updates on profiles;
+create trigger protect_profile_role_updates
+  before update of role on profiles
+  for each row
+  execute function prevent_profile_role_change();
 
 -- ──────────────────────────────────────────────────────────
 -- ROW LEVEL SECURITY
@@ -260,10 +304,11 @@ create policy "saved_tools_owner"    on saved_tools for all using (auth.uid() = 
 alter table saved_stacks       enable row level security;
 create policy "saved_stacks_owner"   on saved_stacks for all using (auth.uid() = user_id);
 
--- Profiles: public read, owner write
+-- Profiles: private read, owner write
 alter table profiles           enable row level security;
-create policy "profiles_public_read" on profiles for select using (true);
-create policy "profiles_owner_write" on profiles for update using (auth.uid() = id);
+create policy "profiles_owner_select" on profiles for select using (auth.uid() = id);
+create policy "profiles_owner_update" on profiles for update using (auth.uid() = id) with check (auth.uid() = id);
+create policy "profiles_service_role_write" on profiles for all using (auth.role() = 'service_role') with check (auth.role() = 'service_role');
 
 -- Newsletter: no direct access (use service role in API routes)
 alter table newsletter_subscribers enable row level security;
@@ -330,7 +375,8 @@ LANGUAGE sql STABLE AS \$\$
 -- ----------------------------------------------------
 -- ENHANCED PROFILES SCHEMA (Phase 6)
 -- ----------------------------------------------------
-ALTER TABLE profiles ADD COLUMN IF NOT EXISTS role TEXT; -- 'freelancer', 'founder', 'agency'
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS role TEXT DEFAULT 'user';
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS persona_role TEXT; -- 'freelancer', 'founder', 'agency'
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS primary_goals TEXT[];
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS monthly_tool_budget INT;
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS team_size TEXT;
