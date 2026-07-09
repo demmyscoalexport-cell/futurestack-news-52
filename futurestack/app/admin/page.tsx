@@ -1,7 +1,7 @@
 export const dynamic = "force-dynamic";
-import { redirect } from "next/navigation";
 import { checkAdminOrRedirect } from "@/lib/supabase/admin-guard";
-import { createClient } from "@/lib/supabase/server";
+import { requireUserOrRedirect } from "@/lib/auth/require-user";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { db } from "@/lib/db";
 import Link from "next/link";
 import {
@@ -26,14 +26,13 @@ import { config } from "@/lib/config";
 async function getAdminData() {
   await checkAdminOrRedirect();
 
-  const supabase = await createClient();
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session) redirect("/login");
+  const user = await requireUserOrRedirect();
+  const supabase = createAdminClient();
 
   const { data: profile } = await supabase
     .from("profiles")
     .select("role, full_name")
-    .eq("id", session.user.id)
+    .eq("id", user.profileId)
     .single();
 
   const [

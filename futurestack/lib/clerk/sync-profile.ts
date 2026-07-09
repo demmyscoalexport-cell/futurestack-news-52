@@ -5,7 +5,6 @@ export interface ClerkProfilePayload {
   email: string;
   fullName?: string | null;
   avatarUrl?: string | null;
-  role?: string | null;
 }
 
 export async function syncClerkProfile(
@@ -13,7 +12,7 @@ export async function syncClerkProfile(
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
     const supabase = createAdminClient();
-    const { clerkUserId, email, fullName, avatarUrl, role } = payload;
+    const { clerkUserId, email, fullName, avatarUrl } = payload;
 
     const { data: byClerk } = await supabase
       .from("profiles")
@@ -27,7 +26,6 @@ export async function syncClerkProfile(
       full_name: fullName ?? null,
       avatar_url: avatarUrl ?? null,
       updated_at: new Date().toISOString(),
-      ...(role ? { role } : {}),
     };
 
     if (byClerk?.id) {
@@ -58,7 +56,7 @@ export async function syncClerkProfile(
 
     const { error } = await supabase.from("profiles").insert({
       ...profilePatch,
-      role: role ?? "user",
+      role: "user",
     });
 
     if (error) return { ok: false, error: error.message };
