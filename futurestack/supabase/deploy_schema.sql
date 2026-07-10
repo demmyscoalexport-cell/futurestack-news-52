@@ -365,6 +365,7 @@ CREATE TABLE IF NOT EXISTS profiles (
   full_name                text,
   avatar_url               text,
   role                     text,
+  persona_role             text,
   bio                      text,
   website                  text,
   twitter                  text,
@@ -385,12 +386,13 @@ CREATE TABLE IF NOT EXISTS profiles (
 CREATE OR REPLACE FUNCTION handle_new_user()
 RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER AS $$
 BEGIN
-  INSERT INTO profiles (id, full_name, avatar_url, role)
+  INSERT INTO profiles (id, full_name, avatar_url, role, persona_role)
   VALUES (
     NEW.id,
     NEW.raw_user_meta_data->>'full_name',
     NEW.raw_user_meta_data->>'avatar_url',
-    NEW.raw_user_meta_data->>'role'
+    'user',
+    NEW.raw_user_meta_data->>'persona_role'
   ) ON CONFLICT (id) DO NOTHING;
   RETURN NEW;
 END;
