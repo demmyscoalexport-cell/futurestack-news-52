@@ -189,6 +189,7 @@ create table if not exists profiles (
   full_name     text,
   avatar_url    text,
   role          text,
+  persona_role  text,
   bio           text,
   website       text,
   twitter       text,
@@ -205,12 +206,13 @@ create table if not exists profiles (
 create or replace function handle_new_user()
 returns trigger language plpgsql security definer as $$
 begin
-  insert into profiles (id, full_name, avatar_url, role)
+  insert into profiles (id, full_name, avatar_url, role, persona_role)
   values (
     new.id,
     new.raw_user_meta_data->>'full_name',
     new.raw_user_meta_data->>'avatar_url',
-    new.raw_user_meta_data->>'role'
+    'user',
+    new.raw_user_meta_data->>'persona_role'
   );
   return new;
 end;
