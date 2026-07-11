@@ -374,6 +374,7 @@ CREATE TABLE IF NOT EXISTS profiles (
   full_name                text,
   avatar_url               text,
   role                     text,
+  persona_role             text,
   bio                      text,
   website                  text,
   twitter                  text,
@@ -394,12 +395,13 @@ CREATE TABLE IF NOT EXISTS profiles (
 CREATE OR REPLACE FUNCTION handle_new_user()
 RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER AS $$
 BEGIN
-  INSERT INTO profiles (id, full_name, avatar_url, role)
+  INSERT INTO profiles (id, full_name, avatar_url, role, persona_role)
   VALUES (
     NEW.id,
     NEW.raw_user_meta_data->>'full_name',
     NEW.raw_user_meta_data->>'avatar_url',
-    NEW.raw_user_meta_data->>'role'
+    'user',
+    NEW.raw_user_meta_data->>'persona_role'
   ) ON CONFLICT (id) DO NOTHING;
   RETURN NEW;
 END;
@@ -413,8 +415,34 @@ CREATE TRIGGER on_auth_user_created
 ALTER TABLE profiles ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "profiles_public_read" ON profiles;
 DROP POLICY IF EXISTS "profiles_owner_write" ON profiles;
-CREATE POLICY "profiles_public_read" ON profiles FOR SELECT USING (true);
+DROP POLICY IF EXISTS "profiles_owner_read" ON profiles;
+CREATE POLICY "profiles_owner_read" ON profiles FOR SELECT USING (auth.uid() = id OR auth.role() = 'service_role');
 CREATE POLICY "profiles_owner_write" ON profiles FOR UPDATE USING (auth.uid() = id);
+
+CREATE OR REPLACE FUNCTION protect_profile_role()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF auth.role() <> 'service_role' AND COALESCE(NEW.role, 'user') <> 'user' THEN
+      RAISE EXCEPTION 'profiles.role can only be set by service role';
+    END IF;
+
+    NEW.role := COALESCE(NEW.role, 'user');
+    RETURN NEW;
+  END IF;
+
+  IF NEW.role IS DISTINCT FROM OLD.role AND auth.role() <> 'service_role' THEN
+    RAISE EXCEPTION 'profiles.role can only be changed by service role';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS profiles_role_guard ON profiles;
+CREATE TRIGGER profiles_role_guard
+  BEFORE INSERT OR UPDATE OF role ON profiles
+  FOR EACH ROW EXECUTE FUNCTION protect_profile_role();
 
 -- ──────────────────────────────────────────────────────────
 -- NEWSLETTER SUBSCRIBERS

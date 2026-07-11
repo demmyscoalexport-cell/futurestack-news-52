@@ -189,6 +189,7 @@ create table if not exists profiles (
   full_name     text,
   avatar_url    text,
   role          text,
+  persona_role  text,
   bio           text,
   website       text,
   twitter       text,
@@ -205,12 +206,13 @@ create table if not exists profiles (
 create or replace function handle_new_user()
 returns trigger language plpgsql security definer as $$
 begin
-  insert into profiles (id, full_name, avatar_url, role)
+  insert into profiles (id, full_name, avatar_url, role, persona_role)
   values (
     new.id,
     new.raw_user_meta_data->>'full_name',
     new.raw_user_meta_data->>'avatar_url',
-    new.raw_user_meta_data->>'role'
+    'user',
+    new.raw_user_meta_data->>'persona_role'
   );
   return new;
 end;
@@ -262,8 +264,33 @@ create policy "saved_stacks_owner"   on saved_stacks for all using (auth.uid() =
 
 -- Profiles: public read, owner write
 alter table profiles           enable row level security;
-create policy "profiles_public_read" on profiles for select using (true);
+create policy "profiles_owner_read" on profiles for select using (auth.uid() = id or auth.role() = 'service_role');
 create policy "profiles_owner_write" on profiles for update using (auth.uid() = id);
+
+create or replace function protect_profile_role()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'INSERT' then
+    if auth.role() <> 'service_role' and coalesce(new.role, 'user') <> 'user' then
+      raise exception 'profiles.role can only be set by service role';
+    end if;
+
+    new.role := coalesce(new.role, 'user');
+    return new;
+  end if;
+
+  if new.role is distinct from old.role and auth.role() <> 'service_role' then
+    raise exception 'profiles.role can only be changed by service role';
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists profiles_role_guard on profiles;
+create trigger profiles_role_guard
+  before insert or update of role on profiles
+  for each row execute function protect_profile_role();
 
 -- Newsletter: no direct access (use service role in API routes)
 alter table newsletter_subscribers enable row level security;
@@ -330,7 +357,8 @@ LANGUAGE sql STABLE AS \$\$
 -- ----------------------------------------------------
 -- ENHANCED PROFILES SCHEMA (Phase 6)
 -- ----------------------------------------------------
-ALTER TABLE profiles ADD COLUMN IF NOT EXISTS role TEXT; -- 'freelancer', 'founder', 'agency'
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS role TEXT; -- authorization role: 'user', 'editor', 'admin'
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS persona_role TEXT; -- personalization persona
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS primary_goals TEXT[];
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS monthly_tool_budget INT;
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS team_size TEXT;
