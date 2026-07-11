@@ -19,7 +19,7 @@ assert(
   "preferences route must store onboarding persona in profiles.persona_role",
 );
 assert(
-  !/role:\s*body\.role/.test(preferencesRoute),
+  !/(^|[^A-Za-z0-9_])role:\s*body\.role/.test(preferencesRoute),
   "preferences route must not write request role into profiles.role",
 );
 
