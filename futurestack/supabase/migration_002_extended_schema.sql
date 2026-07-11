@@ -8,6 +8,7 @@
 -- (role, ai_tool_score already exist in schema.sql — skipped)
 -- ──────────────────────────────────────────────────────────
 ALTER TABLE profiles
+  ADD COLUMN IF NOT EXISTS persona_role             text,
   ADD COLUMN IF NOT EXISTS primary_goals            text[]       DEFAULT '{}',
   ADD COLUMN IF NOT EXISTS monthly_tool_budget      int,
   ADD COLUMN IF NOT EXISTS team_size                text,

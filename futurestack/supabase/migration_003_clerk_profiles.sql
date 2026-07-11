@@ -6,7 +6,8 @@
 -- Clerk identity bridge (extends existing profiles — no duplicate table)
 ALTER TABLE profiles
   ADD COLUMN IF NOT EXISTS clerk_user_id text,
-  ADD COLUMN IF NOT EXISTS email text;
+  ADD COLUMN IF NOT EXISTS email text,
+  ADD COLUMN IF NOT EXISTS persona_role text;
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_profiles_clerk_user_id
   ON profiles (clerk_user_id)
