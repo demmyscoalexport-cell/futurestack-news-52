@@ -10,22 +10,33 @@ function read(relativePath) {
 const checks = [
   {
     file: "app/api/user/preferences/route.ts",
-    forbidden: ["role: body.role", "role: body?.role"],
+    forbidden: [
+      { label: "role: body.role", pattern: /(^|[^A-Za-z0-9_])role:\s*body\.role/ },
+      { label: "role: body?.role", pattern: /(^|[^A-Za-z0-9_])role:\s*body\?\.role/ },
+    ],
     required: ["persona_role: body.role"],
   },
   {
     file: "app/signup/page.tsx",
-    forbidden: ["role: data.role"],
+    forbidden: [
+      { label: "role: data.role", pattern: /(^|[^A-Za-z0-9_])role:\s*data\.role/ },
+    ],
     required: ["persona_role: data.role"],
   },
   {
     file: "app/account/page.tsx",
-    forbidden: ["role: selectedRole"],
+    forbidden: [
+      { label: "role: selectedRole", pattern: /(^|[^A-Za-z0-9_])role:\s*selectedRole/ },
+    ],
     required: ["persona_role: selectedRole"],
   },
   {
     file: "lib/clerk/sync-profile.ts",
-    forbidden: ["role?: string", "...(role ? { role } : {})", "role ??"],
+    forbidden: [
+      { label: "role?: string", pattern: /role\?:\s*string/ },
+      { label: "...(role ? { role } : {})", pattern: /\.\.\.\(role \? \{ role \} : \{\}\)/ },
+      { label: "role ??", pattern: /role\s*\?\?/ },
+    ],
     required: ['role: "user"'],
   },
 ];
@@ -42,7 +53,9 @@ const sqlFiles = [
 for (const file of sqlFiles) {
   checks.push({
     file,
-    forbidden: ["raw_user_meta_data->>'role'"],
+    forbidden: [
+      { label: "raw_user_meta_data->>'role'", pattern: /raw_user_meta_data->>'role'/ },
+    ],
     required: ["persona_role", "prevent_profile_role_update"],
   });
 }
@@ -53,8 +66,8 @@ for (const check of checks) {
   const content = read(check.file);
 
   for (const forbidden of check.forbidden) {
-    if (content.includes(forbidden)) {
-      failures.push(`${check.file}: forbidden pattern found: ${forbidden}`);
+    if (forbidden.pattern.test(content)) {
+      failures.push(`${check.file}: forbidden pattern found: ${forbidden.label}`);
     }
   }
 
