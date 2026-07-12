@@ -373,7 +373,8 @@ CREATE TABLE IF NOT EXISTS profiles (
   id                       uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
   full_name                text,
   avatar_url               text,
-  role                     text,
+  role                     text DEFAULT 'user',
+  persona_role             text,
   bio                      text,
   website                  text,
   twitter                  text,
@@ -394,12 +395,13 @@ CREATE TABLE IF NOT EXISTS profiles (
 CREATE OR REPLACE FUNCTION handle_new_user()
 RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER AS $$
 BEGIN
-  INSERT INTO profiles (id, full_name, avatar_url, role)
+  INSERT INTO profiles (id, full_name, avatar_url, role, persona_role)
   VALUES (
     NEW.id,
     NEW.raw_user_meta_data->>'full_name',
     NEW.raw_user_meta_data->>'avatar_url',
-    NEW.raw_user_meta_data->>'role'
+    'user',
+    NEW.raw_user_meta_data->>'persona_role'
   ) ON CONFLICT (id) DO NOTHING;
   RETURN NEW;
 END;
@@ -415,6 +417,21 @@ DROP POLICY IF EXISTS "profiles_public_read" ON profiles;
 DROP POLICY IF EXISTS "profiles_owner_write" ON profiles;
 CREATE POLICY "profiles_public_read" ON profiles FOR SELECT USING (true);
 CREATE POLICY "profiles_owner_write" ON profiles FOR UPDATE USING (auth.uid() = id);
+
+CREATE OR REPLACE FUNCTION prevent_profile_role_update()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.role IS DISTINCT FROM OLD.role AND auth.role() <> 'service_role' THEN
+    RAISE EXCEPTION 'profiles.role cannot be updated by clients';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS prevent_profile_role_update ON profiles;
+CREATE TRIGGER prevent_profile_role_update
+  BEFORE UPDATE OF role ON profiles
+  FOR EACH ROW EXECUTE FUNCTION prevent_profile_role_update();
 
 -- ──────────────────────────────────────────────────────────
 -- NEWSLETTER SUBSCRIBERS

@@ -188,7 +188,8 @@ create table if not exists profiles (
   id            uuid primary key references auth.users(id) on delete cascade,
   full_name     text,
   avatar_url    text,
-  role          text,
+  role          text default 'user',
+  persona_role  text,
   bio           text,
   website       text,
   twitter       text,
@@ -205,12 +206,13 @@ create table if not exists profiles (
 create or replace function handle_new_user()
 returns trigger language plpgsql security definer as $$
 begin
-  insert into profiles (id, full_name, avatar_url, role)
+  insert into profiles (id, full_name, avatar_url, role, persona_role)
   values (
     new.id,
     new.raw_user_meta_data->>'full_name',
     new.raw_user_meta_data->>'avatar_url',
-    new.raw_user_meta_data->>'role'
+    'user',
+    new.raw_user_meta_data->>'persona_role'
   );
   return new;
 end;
@@ -264,6 +266,21 @@ create policy "saved_stacks_owner"   on saved_stacks for all using (auth.uid() =
 alter table profiles           enable row level security;
 create policy "profiles_public_read" on profiles for select using (true);
 create policy "profiles_owner_write" on profiles for update using (auth.uid() = id);
+
+create or replace function prevent_profile_role_update()
+returns trigger language plpgsql as $$
+begin
+  if new.role is distinct from old.role and auth.role() <> 'service_role' then
+    raise exception 'profiles.role cannot be updated by clients';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists prevent_profile_role_update on profiles;
+create trigger prevent_profile_role_update
+  before update of role on profiles
+  for each row execute function prevent_profile_role_update();
 
 -- Newsletter: no direct access (use service role in API routes)
 alter table newsletter_subscribers enable row level security;
@@ -330,7 +347,8 @@ LANGUAGE sql STABLE AS \$\$
 -- ----------------------------------------------------
 -- ENHANCED PROFILES SCHEMA (Phase 6)
 -- ----------------------------------------------------
-ALTER TABLE profiles ADD COLUMN IF NOT EXISTS role TEXT; -- 'freelancer', 'founder', 'agency'
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS role TEXT DEFAULT 'user'; -- authorization role: 'user', 'editor', 'admin'
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS persona_role TEXT; -- product persona: 'freelancer', 'founder', 'agency'
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS primary_goals TEXT[];
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS monthly_tool_budget INT;
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS team_size TEXT;

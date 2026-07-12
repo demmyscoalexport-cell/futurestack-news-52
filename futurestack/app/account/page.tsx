@@ -52,11 +52,19 @@ const passwordSchema = z
 type ProfileInput = z.infer<typeof profileSchema>;
 type PasswordInput = z.infer<typeof passwordSchema>;
 
+const PERSONA_ROLES = ["freelancer", "agency", "saas-founder"] as const;
+
+function isUserRole(value: unknown): value is UserRole {
+  return typeof value === "string" && PERSONA_ROLES.includes(value as UserRole);
+}
+
 export default function AccountPage() {
   const { user } = useAuth();
   const router = useRouter();
+  const userPersonaRole =
+    user?.user_metadata?.persona_role ?? user?.user_metadata?.role;
   const [selectedRole, setSelectedRole] = useState<UserRole | undefined>(
-    user?.user_metadata?.role as UserRole | undefined,
+    isUserRole(userPersonaRole) ? userPersonaRole : undefined,
   );
   const [, startTransition] = useTransition();
 
@@ -77,7 +85,7 @@ export default function AccountPage() {
   async function onProfileSave(data: ProfileInput) {
     const supabase = createClient();
     const { error } = await supabase.auth.updateUser({
-      data: { full_name: data.full_name, role: selectedRole },
+      data: { full_name: data.full_name, persona_role: selectedRole },
     });
     if (error) {
       toast.error(error.message);
@@ -88,7 +96,7 @@ export default function AccountPage() {
     await supabase.from("profiles").upsert({
       id: user!.id,
       full_name: data.full_name,
-      role: selectedRole,
+      persona_role: selectedRole,
       bio: data.bio,
       website: data.website,
       twitter: data.twitter,

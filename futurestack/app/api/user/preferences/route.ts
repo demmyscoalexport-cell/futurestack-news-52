@@ -12,7 +12,7 @@ export async function POST(req: NextRequest) {
     const { error } = await supabase
       .from("profiles")
       .update({
-        role: body.role || null,
+        persona_role: body.role || null,
         primary_goals: body.goals ?? [],
         monthly_tool_budget: body.monthlyBudget ?? 50,
         onboarding_completed: true,
