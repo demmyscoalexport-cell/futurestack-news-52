@@ -288,7 +288,7 @@ CREATE POLICY "saved_stacks_service_role" ON saved_stacks FOR ALL USING (auth.ro
 -- 13. PROFILES (auto-created on signup)
 CREATE TABLE IF NOT EXISTS profiles (
   id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
-  full_name text, avatar_url text, role text, bio text, website text, twitter text,
+  full_name text, avatar_url text, role text DEFAULT 'user', persona_role text, bio text, website text, twitter text,
   ai_tool_score int DEFAULT 0, primary_goals text[] DEFAULT '{}',
   monthly_tool_budget int, team_size text, onboarding_completed boolean DEFAULT false,
   plan text DEFAULT 'free', stripe_customer_id text, stripe_subscription_id text,
@@ -306,11 +306,23 @@ CREATE POLICY "profiles_public_read" ON profiles FOR SELECT USING (true);
 CREATE POLICY "profiles_owner_update" ON profiles FOR UPDATE USING (auth.uid()=id);
 CREATE POLICY "profiles_service_role_write" ON profiles FOR ALL USING (auth.role()='service_role') WITH CHECK (auth.role()='service_role');
 
+CREATE OR REPLACE FUNCTION prevent_profile_role_update()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.role IS DISTINCT FROM OLD.role AND auth.role() <> 'service_role' THEN
+    RAISE EXCEPTION 'profiles.role cannot be updated by clients';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS prevent_profile_role_update ON profiles;
+CREATE TRIGGER prevent_profile_role_update BEFORE UPDATE OF role ON profiles FOR EACH ROW EXECUTE FUNCTION prevent_profile_role_update();
+
 CREATE OR REPLACE FUNCTION handle_new_user()
 RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 BEGIN
-  INSERT INTO profiles (id, full_name, avatar_url, role)
-  VALUES (NEW.id, NEW.raw_user_meta_data->>'full_name', NEW.raw_user_meta_data->>'avatar_url', NEW.raw_user_meta_data->>'role')
+  INSERT INTO profiles (id, full_name, avatar_url, role, persona_role)
+  VALUES (NEW.id, NEW.raw_user_meta_data->>'full_name', NEW.raw_user_meta_data->>'avatar_url', 'user', NEW.raw_user_meta_data->>'persona_role')
   ON CONFLICT (id) DO NOTHING;
   RETURN NEW;
 END;
