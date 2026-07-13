@@ -2,6 +2,22 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireUser } from "@/lib/auth/require-user";
 
+const personaRoles = new Set([
+  "founder",
+  "developer",
+  "designer",
+  "marketer",
+  "student",
+  "agency",
+  "freelancer",
+  "creator",
+  "saas-founder",
+]);
+
+function normalizePersonaRole(value: unknown): string | null {
+  return typeof value === "string" && personaRoles.has(value) ? value : null;
+}
+
 export async function POST(req: NextRequest) {
   try {
     const auth = await requireUser();
@@ -12,7 +28,7 @@ export async function POST(req: NextRequest) {
     const { error } = await supabase
       .from("profiles")
       .update({
-        role: body.role || null,
+        persona_role: normalizePersonaRole(body.role),
         primary_goals: body.goals ?? [],
         monthly_tool_budget: body.monthlyBudget ?? 50,
         onboarding_completed: true,
