@@ -1,7 +1,9 @@
 export const dynamic = "force-dynamic";
 import { redirect } from "next/navigation";
+import { auth as clerkAuth } from "@clerk/nextjs/server";
 import { checkAdminOrRedirect } from "@/lib/supabase/admin-guard";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { db } from "@/lib/db";
 import Link from "next/link";
 import {
@@ -26,15 +28,32 @@ import { config } from "@/lib/config";
 async function getAdminData() {
   await checkAdminOrRedirect();
 
-  const supabase = await createClient();
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session) redirect("/login");
+  const adminSupabase = createAdminClient();
+  const { userId: clerkUserId } = config.clerk.isConfigured
+    ? await clerkAuth()
+    : { userId: null };
+  let supabaseUserId: string | null = null;
 
-  const { data: profile } = await supabase
+  if (!config.clerk.isConfigured) {
+    const supabase = await createClient();
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) redirect("/login");
+    supabaseUserId = session.user.id;
+  }
+
+  let profileQuery = adminSupabase
     .from("profiles")
-    .select("role, full_name")
-    .eq("id", session.user.id)
-    .single();
+    .select("role, full_name");
+
+  if (clerkUserId) {
+    profileQuery = profileQuery.eq("clerk_user_id", clerkUserId);
+  } else if (supabaseUserId) {
+    profileQuery = profileQuery.eq("id", supabaseUserId);
+  } else {
+    redirect("/login");
+  }
+
+  const { data: profile } = await profileQuery.single();
 
   const [
     { count: pendingTools },
@@ -45,20 +64,20 @@ async function getAdminData() {
     affiliateStats,
     pendingPHResult,
   ] = await Promise.all([
-    supabase
+    adminSupabase
       .from("tools")
       .select("*", { count: "exact", head: true })
       .eq("status", "pending"),
-    supabase
+    adminSupabase
       .from("reviews")
       .select("*", { count: "exact", head: true })
       .eq("status", "pending"),
-    supabase.from("profiles").select("*", { count: "exact", head: true }),
-    supabase
+    adminSupabase.from("profiles").select("*", { count: "exact", head: true }),
+    adminSupabase
       .from("articles")
       .select("*", { count: "exact", head: true })
       .eq("status", "PUBLISHED"),
-    supabase
+    adminSupabase
       .from("tools")
       .select("id, name, slug, status, created_at")
       .order("created_at", { ascending: false })
