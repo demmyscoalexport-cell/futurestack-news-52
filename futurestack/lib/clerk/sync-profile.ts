@@ -37,23 +37,8 @@ export async function syncClerkProfile(
       return { ok: true };
     }
 
-    if (email) {
-      const { data: byEmail } = await supabase
-        .from("profiles")
-        .select("id")
-        .eq("email", email)
-        .maybeSingle();
-
-      if (byEmail?.id) {
-        const { error } = await supabase
-          .from("profiles")
-          .update(profilePatch)
-          .eq("id", byEmail.id);
-        if (error) return { ok: false, error: error.message };
-        return { ok: true };
-      }
-    }
-
+    // Never claim an existing profile by email alone — that lets a Clerk
+    // signup inherit another account's authorization role (including admin).
     const { error } = await supabase.from("profiles").insert({
       ...profilePatch,
       role: "user",

@@ -49,6 +49,16 @@ assertAbsent(
   /\.\.\.\(role\s*\?|\brole:\s*role\b/,
   "Clerk sync must not accept arbitrary authorization roles",
 );
+assertAbsent(
+  "lib/clerk/sync-profile.ts",
+  /\.eq\(["']email["']/,
+  "Clerk sync must not claim existing profiles by email",
+);
+assertPresent(
+  "lib/clerk/sync-profile.ts",
+  /role:\s*["']user["']/,
+  "Clerk sync must create profiles with the non-privileged user role",
+);
 
 const supabaseDir = resolve(root, "supabase");
 for (const file of readdirSync(supabaseDir)) {
