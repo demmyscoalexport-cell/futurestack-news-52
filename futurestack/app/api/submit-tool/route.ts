@@ -71,18 +71,16 @@ export async function POST(req: Request) {
       submitted_at: new Date().toISOString(),
     };
 
-    await db.query(
+    // Never overwrite an existing catalog row on slug conflict — public
+    // submissions must not be able to deface or unpublish live tools.
+    const result = await db.query(
       `INSERT INTO tools (
         name, slug, tagline, description, logo, website, website_url,
         category, tags, has_free, status, is_featured, pricing_model,
         pricing_details, africa_friendly, source
       ) VALUES ($1,$2,$3,$4,$5,$6,$6,$7,$8,$9,'pending_review',false,$10,$11,$12,'developer')
-      ON CONFLICT (slug) DO UPDATE SET
-        tagline         = EXCLUDED.tagline,
-        description     = EXCLUDED.description,
-        status          = 'pending_review',
-        pricing_details = EXCLUDED.pricing_details,
-        last_updated    = CURRENT_DATE`,
+      ON CONFLICT (slug) DO NOTHING
+      RETURNING slug`,
       [
         name,
         slug,
@@ -98,6 +96,16 @@ export async function POST(req: Request) {
         africaFriendly || false,
       ],
     );
+
+    if (!result.rows.length) {
+      return NextResponse.json(
+        {
+          error:
+            "A tool with this name already exists or is pending review. Use a different name, or contact us to update an existing listing.",
+        },
+        { status: 409 },
+      );
+    }
 
     return NextResponse.json({
       success: true,
