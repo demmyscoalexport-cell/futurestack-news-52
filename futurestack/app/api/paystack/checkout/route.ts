@@ -38,15 +38,20 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Email is required" }, { status: 400 });
     }
 
-    // Paystack amount must be in the smallest currency unit (cents for USD, kobo for NGN)
+    // Paystack amount must be in the smallest currency unit (cents for USD, kobo for NGN).
+    // Derive kobo as naira × 100 so display prices on /pricing stay in sync.
     const resolvedCurrency = (currency === "NGN" ? "NGN" : "USD").toUpperCase();
-    const ngn: Record<string, number> = {
-      pro_monthly:  1440000,  // ₦14,400 in kobo
-      pro_annual:   1188000, // ₦118,800 in kobo
-      team_monthly: 5880000, // ₦58,800 in kobo
-      team_annual:  47880000,// ₦478,800 in kobo
+    const ngnKobo: Record<string, number> = {
+      pro_monthly: 14_400 * 100, // ₦14,400
+      pro_annual: 118_800 * 100, // ₦118,800
+      team_monthly: 58_800 * 100, // ₦58,800
+      team_annual: 478_800 * 100, // ₦478,800
     };
-    const amount = resolvedCurrency === "NGN" ? ngn[planId] : priceConfig.amount;
+    const amount =
+      resolvedCurrency === "NGN" ? ngnKobo[planId] : priceConfig.amount;
+    if (!amount) {
+      return NextResponse.json({ error: "Invalid plan ID" }, { status: 400 });
+    }
 
     const base = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
     const callbackUrl = `${base}/api/paystack/verify`;
