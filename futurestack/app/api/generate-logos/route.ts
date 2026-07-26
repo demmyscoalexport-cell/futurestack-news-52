@@ -3,13 +3,18 @@ import { db } from "@/lib/db";
 import { generateAndUpload } from "@/lib/image-gen";
 import { isPostgresConfigured } from "@/lib/static-db-fallback";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase/db";
+import { requireAdmin } from "@/lib/supabase/admin-guard";
 
 /**
  * POST /api/generate-logos
  * Bulk-generates AI logos for tools — calls shared lib directly, no HTTP self-call.
  * Body: { limit?: number; force?: boolean; toolIds?: string[] }
+ * Admin-only: mutates catalog logos and spends image-generation credits.
  */
 export async function POST(req: NextRequest) {
+  const auth = await requireAdmin();
+  if ("error" in auth) return auth.error;
+
   try {
     const body = await req.json().catch(() => ({}));
     const { limit = 5, force = false, toolIds } = body as {

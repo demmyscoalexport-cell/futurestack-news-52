@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { generateAndUpload, buildImagePrompt } from "@/lib/image-gen";
+import { generateAndUpload } from "@/lib/image-gen";
+import { requireAdmin } from "@/lib/supabase/admin-guard";
 
 export async function POST(req: NextRequest) {
+  const auth = await requireAdmin();
+  if ("error" in auth) return auth.error;
+
   try {
     if (!process.env.WAVESPEED_API_KEY) {
       return NextResponse.json({ error: "WAVESPEED_API_KEY not configured" }, { status: 503 });

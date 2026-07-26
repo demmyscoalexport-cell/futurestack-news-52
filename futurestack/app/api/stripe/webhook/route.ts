@@ -1,6 +1,7 @@
 import Stripe from "stripe";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY;
 const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET || "";
@@ -48,12 +49,26 @@ export async function POST(req: Request) {
         ];
         const plan = proIds.includes(priceId ?? "") ? "pro" : "team";
 
-        // Store subscription in newsletter_subscribers extended fields or a dedicated table
-        // For now log the successful subscription
         console.log(`[stripe/webhook] Subscription created: ${plan} for ${userEmail}, sub: ${subscriptionId}`);
 
-        // Upsert into newsletter_subscribers to mark as pro
+        // Link Stripe customer + plan to the matching profile so portal access is owner-scoped.
         if (userEmail) {
+          const supabase = createAdminClient();
+          const updates: Record<string, string> = {
+            plan,
+            updated_at: new Date().toISOString(),
+          };
+          if (customerId) updates.stripe_customer_id = customerId;
+          if (subscriptionId) updates.stripe_subscription_id = subscriptionId;
+
+          const { error: profileError } = await supabase
+            .from("profiles")
+            .update(updates)
+            .eq("email", userEmail.toLowerCase());
+          if (profileError) {
+            console.error("[stripe/webhook] profile update failed:", profileError.message);
+          }
+
           await db.query(
             `INSERT INTO newsletter_subscribers (email, status, subscribed_at)
              VALUES ($1, 'active', NOW())
