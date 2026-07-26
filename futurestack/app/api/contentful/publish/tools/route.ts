@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server";
 import { runToolPipeline } from "@/lib/contentful/pipeline";
 import { fetchProviderTools } from "@/lib/contentful/providers";
+import { requireAdmin } from "@/lib/supabase/admin-guard";
 
 export async function POST(req: Request) {
+  const auth = await requireAdmin();
+  if ("error" in auth) return auth.error;
+
   try {
     const body = (await req.json()) as {
       items?: Array<Record<string, unknown>>;
