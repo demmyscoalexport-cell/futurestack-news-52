@@ -344,3 +344,32 @@ ALTER TABLE profiles ADD COLUMN IF NOT EXISTS avatar_url TEXT;
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS bio TEXT;
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS website_url TEXT;
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS twitter_handle TEXT;
+
+-- Billing fields gate paid features; only service_role (webhooks/admin) may change them.
+CREATE OR REPLACE FUNCTION prevent_profile_billing_escalation()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF (
+       NEW.plan IS DISTINCT FROM OLD.plan
+    OR NEW.stripe_customer_id IS DISTINCT FROM OLD.stripe_customer_id
+    OR NEW.stripe_subscription_id IS DISTINCT FROM OLD.stripe_subscription_id
+    OR NEW.plan_expires_at IS DISTINCT FROM OLD.plan_expires_at
+  )
+    AND COALESCE(auth.role(), '') <> 'service_role'
+  THEN
+    RAISE EXCEPTION 'profiles billing fields can only be changed by service role';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS protect_profiles_billing ON profiles;
+CREATE TRIGGER protect_profiles_billing
+  BEFORE UPDATE OF plan, stripe_customer_id, stripe_subscription_id, plan_expires_at
+  ON profiles
+  FOR EACH ROW
+  EXECUTE FUNCTION prevent_profile_billing_escalation();

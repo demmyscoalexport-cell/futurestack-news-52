@@ -306,6 +306,35 @@ CREATE POLICY "profiles_public_read" ON profiles FOR SELECT USING (true);
 CREATE POLICY "profiles_owner_update" ON profiles FOR UPDATE USING (auth.uid()=id);
 CREATE POLICY "profiles_service_role_write" ON profiles FOR ALL USING (auth.role()='service_role') WITH CHECK (auth.role()='service_role');
 
+-- Billing fields gate paid features; only service_role (webhooks/admin) may change them.
+CREATE OR REPLACE FUNCTION prevent_profile_billing_escalation()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF (
+       NEW.plan IS DISTINCT FROM OLD.plan
+    OR NEW.stripe_customer_id IS DISTINCT FROM OLD.stripe_customer_id
+    OR NEW.stripe_subscription_id IS DISTINCT FROM OLD.stripe_subscription_id
+    OR NEW.plan_expires_at IS DISTINCT FROM OLD.plan_expires_at
+  )
+    AND COALESCE(auth.role(), '') <> 'service_role'
+  THEN
+    RAISE EXCEPTION 'profiles billing fields can only be changed by service role';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS protect_profiles_billing ON profiles;
+CREATE TRIGGER protect_profiles_billing
+  BEFORE UPDATE OF plan, stripe_customer_id, stripe_subscription_id, plan_expires_at
+  ON profiles
+  FOR EACH ROW
+  EXECUTE FUNCTION prevent_profile_billing_escalation();
+
 CREATE OR REPLACE FUNCTION handle_new_user()
 RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 BEGIN
