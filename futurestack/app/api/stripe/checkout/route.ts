@@ -4,10 +4,35 @@ import { NextResponse } from "next/server";
 const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY;
 
 const PRICE_IDS: Record<string, string> = {
-  pro_monthly: process.env.STRIPE_PRO_MONTHLY_PRICE_ID || "",
-  pro_annual: process.env.STRIPE_PRO_ANNUAL_PRICE_ID || "",
-  team_monthly: process.env.STRIPE_TEAM_MONTHLY_PRICE_ID || "",
+  pro_monthly:
+    process.env.STRIPE_PRO_MONTHLY_PRICE_ID ||
+    process.env.NEXT_PUBLIC_STRIPE_PRO_MONTHLY ||
+    "",
+  pro_annual:
+    process.env.STRIPE_PRO_ANNUAL_PRICE_ID ||
+    process.env.NEXT_PUBLIC_STRIPE_PRO_ANNUAL ||
+    "",
+  team_monthly:
+    process.env.STRIPE_TEAM_MONTHLY_PRICE_ID ||
+    process.env.NEXT_PUBLIC_STRIPE_TEAM_MONTHLY ||
+    "",
+  team_annual:
+    process.env.STRIPE_TEAM_ANNUAL_PRICE_ID ||
+    process.env.NEXT_PUBLIC_STRIPE_TEAM_ANNUAL ||
+    "",
 };
+
+function resolveAllowedPriceId(priceId: unknown): string | null {
+  if (typeof priceId !== "string" || !priceId.trim()) return null;
+
+  const byKey = PRICE_IDS[priceId];
+  if (byKey) return byKey;
+
+  const known = Object.values(PRICE_IDS).filter(Boolean);
+  if (known.includes(priceId)) return priceId;
+
+  return null;
+}
 
 export async function POST(req: Request) {
   if (!STRIPE_SECRET_KEY) {
@@ -22,7 +47,7 @@ export async function POST(req: Request) {
   try {
     const { priceId, email } = await req.json();
 
-    const resolvedPriceId = PRICE_IDS[priceId] || priceId;
+    const resolvedPriceId = resolveAllowedPriceId(priceId);
     if (!resolvedPriceId) {
       return NextResponse.json({ error: "Invalid price ID" }, { status: 400 });
     }

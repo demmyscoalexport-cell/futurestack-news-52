@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import {
+  isPaystackAmountValid,
+  resolvePaystackPlan,
+} from "@/lib/billing/paystack-plans";
 
 const PAYSTACK_SECRET = process.env.PAYSTACK_SECRET_KEY;
 const BASE = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
@@ -35,7 +39,24 @@ export async function GET(req: Request) {
     };
 
     const email: string = data.data.customer?.email;
-    const plan = meta?.plan ?? "pro";
+    const currency: string = data.data.currency;
+    const amount: number = data.data.amount;
+    const plan = resolvePaystackPlan(meta?.planId, meta?.plan);
+
+    if (
+      !plan ||
+      !isPaystackAmountValid({
+        planId: meta?.planId,
+        currency,
+        amount,
+      })
+    ) {
+      console.error(
+        `[paystack/verify] Rejected plan grant — planId:${meta?.planId} plan:${meta?.plan} amount:${amount} ${currency}`,
+      );
+      return NextResponse.redirect(`${BASE}/pricing?error=amount_mismatch`);
+    }
+
     const userId = meta?.userId;
 
     // Update the user's plan in Supabase profiles
@@ -47,9 +68,8 @@ export async function GET(req: Request) {
       await supabase.from("profiles").update({ plan, updated_at: new Date().toISOString() }).eq("email", email);
     }
 
-    // Log the transaction
     console.log(
-      `[paystack/verify] ✓ Payment verified — plan:${plan} email:${email} ref:${reference} amount:${data.data.amount / 100} ${data.data.currency}`,
+      `[paystack/verify] ✓ Payment verified — plan:${plan} email:${email} ref:${reference} amount:${amount / 100} ${currency}`,
     );
 
     return NextResponse.redirect(`${BASE}/dashboard?upgraded=true&via=paystack`);

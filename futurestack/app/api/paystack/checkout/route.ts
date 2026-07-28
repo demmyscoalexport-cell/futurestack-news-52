@@ -1,14 +1,8 @@
 import { NextResponse } from "next/server";
 import { getOptionalUser } from "@/lib/auth/require-user";
+import { PAYSTACK_PLAN_PRICES } from "@/lib/billing/paystack-plans";
 
 const PAYSTACK_SECRET = process.env.PAYSTACK_SECRET_KEY;
-
-const PLAN_PRICES: Record<string, { amount: number; currency: string; plan: "pro" | "team"; label: string }> = {
-  pro_monthly:  { amount: 1200,  currency: "USD", plan: "pro",  label: "Pro Monthly"  },
-  pro_annual:   { amount: 9900,  currency: "USD", plan: "pro",  label: "Pro Annual"   },
-  team_monthly: { amount: 4900,  currency: "USD", plan: "team", label: "Team Monthly" },
-  team_annual:  { amount: 39900, currency: "USD", plan: "team", label: "Team Annual"  },
-};
 
 export async function POST(req: Request) {
   if (!PAYSTACK_SECRET) {
@@ -21,7 +15,7 @@ export async function POST(req: Request) {
   try {
     const { planId, email: bodyEmail, currency = "USD" } = await req.json();
 
-    const priceConfig = PLAN_PRICES[planId];
+    const priceConfig = PAYSTACK_PLAN_PRICES[planId];
     if (!priceConfig) {
       return NextResponse.json({ error: "Invalid plan ID" }, { status: 400 });
     }
@@ -40,13 +34,10 @@ export async function POST(req: Request) {
 
     // Paystack amount must be in the smallest currency unit (cents for USD, kobo for NGN)
     const resolvedCurrency = (currency === "NGN" ? "NGN" : "USD").toUpperCase();
-    const ngn: Record<string, number> = {
-      pro_monthly:  1440000,  // ₦14,400 in kobo
-      pro_annual:   1188000, // ₦118,800 in kobo
-      team_monthly: 5880000, // ₦58,800 in kobo
-      team_annual:  47880000,// ₦478,800 in kobo
-    };
-    const amount = resolvedCurrency === "NGN" ? ngn[planId] : priceConfig.amount;
+    const amount =
+      resolvedCurrency === "NGN"
+        ? priceConfig.amountNgnKobo
+        : priceConfig.amountUsdCents;
 
     const base = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
     const callbackUrl = `${base}/api/paystack/verify`;
