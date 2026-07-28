@@ -20,6 +20,7 @@ import {
   getExistingPHKeys,
   upsertPHPost,
 } from "@/lib/ph-sync";
+import { requireSyncAuth } from "@/lib/auth/require-sync-auth";
 
 const DEFAULT_TOPICS = [
   "artificial-intelligence",
@@ -32,7 +33,10 @@ const DEFAULT_TOPICS = [
   "audio",
 ];
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const auth = await requireSyncAuth(req);
+  if ("error" in auth) return auth.error;
+
   try {
     const supa = getSupabaseAdmin();
     const { count: total } = await supa
@@ -66,6 +70,9 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const auth = await requireSyncAuth(req);
+  if ("error" in auth) return auth.error;
+
   try {
     const body = await req.json().catch(() => ({}));
     const limitPerTopic: number = body.limitPerTopic ?? 50;

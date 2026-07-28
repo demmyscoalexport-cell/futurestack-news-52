@@ -18,20 +18,7 @@
  */
 import { NextResponse } from "next/server";
 import { inngest } from "@/inngest/client";
-
-function isAuthorized(req: Request): boolean {
-  // Option 1: SYNC_SECRET header (for external cron services / curl)
-  const secret = process.env.SYNC_SECRET;
-  if (secret) {
-    const provided = req.headers.get("x-sync-secret");
-    if (provided === secret) return true;
-  }
-
-  // Option 2: Internal Replit — allow if no secret is set (dev mode)
-  if (!secret) return true;
-
-  return false;
-}
+import { requireSyncAuth } from "@/lib/auth/require-sync-auth";
 
 const ALL_EVENTS = [
   {
@@ -69,9 +56,8 @@ const ALL_EVENTS = [
 type SyncTarget = "africa-news" | "africa-tools" | "gnews" | "producthunt" | "watchdog" | "all";
 
 export async function POST(req: Request) {
-  if (!isAuthorized(req)) {
-    return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
-  }
+  const auth = await requireSyncAuth(req);
+  if ("error" in auth) return auth.error;
 
   const body = await req.json().catch(() => ({})) as { targets?: SyncTarget[] };
   const targets: SyncTarget[] = body.targets ?? ["all"];

@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { inngest } from "@/inngest/client";
+import { requireSyncAuth } from "@/lib/auth/require-sync-auth";
 
 export async function POST(req: Request) {
+  const auth = await requireSyncAuth(req);
+  if ("error" in auth) return auth.error;
+
   try {
     const body = await req.json().catch(() => ({}));
     const max = typeof body.max === "number" ? body.max : 6;
@@ -21,10 +25,11 @@ export async function POST(req: Request) {
   }
 }
 
-export async function GET() {
+export async function GET(req: Request) {
   return POST(
-    new Request("http://localhost/api/sync-news", {
+    new Request(req.url, {
       method: "POST",
+      headers: req.headers,
       body: JSON.stringify({ max: 6 }),
     }),
   );

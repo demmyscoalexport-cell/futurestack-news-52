@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
+import {
+  isPaystackAmountValid,
+  resolvePaystackPlan,
+} from "@/lib/billing/paystack-plans";
 
 const PAYSTACK_SECRET = process.env.PAYSTACK_SECRET_KEY ?? "";
 
@@ -44,8 +48,22 @@ export async function POST(req: Request) {
         };
 
         const email = charge.customer?.email;
-        const plan = charge.metadata?.plan ?? "pro";
         const userId = charge.metadata?.userId;
+        const plan = resolvePaystackPlan(charge.metadata?.planId, charge.metadata?.plan);
+
+        if (
+          !plan ||
+          !isPaystackAmountValid({
+            planId: charge.metadata?.planId,
+            currency: charge.currency,
+            amount: charge.amount,
+          })
+        ) {
+          console.error(
+            `[paystack/webhook] Rejected plan grant — planId:${charge.metadata?.planId} amount:${charge.amount} ${charge.currency} ref:${charge.reference}`,
+          );
+          break;
+        }
 
         if (userId) {
           await supabase.from("profiles").update({ plan, updated_at: new Date().toISOString() }).eq("id", userId);

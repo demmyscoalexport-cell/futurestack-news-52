@@ -7,12 +7,16 @@
 import { NextResponse } from "next/server";
 import { inngest } from "@/inngest/client";
 import { AT_CATEGORIES } from "@/lib/alternativeto";
+import { requireSyncAuth } from "@/lib/auth/require-sync-auth";
 
 async function sendInngestEvent(name: string, data: Record<string, unknown>) {
   return inngest.send({ name: name as string, data });
 }
 
 export async function POST(req: Request) {
+  const auth = await requireSyncAuth(req);
+  if ("error" in auth) return auth.error;
+
   try {
     const apiKey = process.env.SCRAPINGBEE_API_KEY;
     if (!apiKey) {
