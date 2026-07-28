@@ -2,20 +2,22 @@ import { NextResponse } from "next/server";
 import { getContentfulNews, getContentfulTools } from "@/lib/contentful/service";
 import { getResolvedContentTypes } from "@/lib/contentful/content-types";
 import { db } from "@/lib/db";
+import { requireSyncAuth } from "@/lib/auth/require-sync-auth";
+import { config } from "@/lib/config";
 
 /**
  * GET  /api/contentful/pull  — Preview: show what's available in Contentful
  * POST /api/contentful/pull  — Sync: pull Contentful content → write to DB
  *
- * Add header  x-discova-sync-secret: <CONTENTFUL_WEBHOOK_SECRET>  for auth.
+ * Auth: admin session, x-sync-secret, or x-discova-sync-secret (Contentful webhook secret).
  */
 
-function isAuthorized(req: Request) {
-  const expected = process.env.CONTENTFUL_WEBHOOK_SECRET;
-  if (!expected) return true;
+function hasContentfulWebhookSecret(req: Request): boolean {
+  const expected = config.contentful.webhookSecret;
+  if (!expected) return false;
   const provided =
     req.headers.get("x-discova-sync-secret") ??
-    req.headers.get("authorization")?.replace("Bearer ", "");
+    req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
   return provided === expected;
 }
 
@@ -167,8 +169,9 @@ export async function GET() {
 // ── POST: actually sync Contentful → DB ──────────────────────────────────────
 
 export async function POST(req: Request) {
-  if (!isAuthorized(req)) {
-    return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+  if (!hasContentfulWebhookSecret(req)) {
+    const auth = await requireSyncAuth(req);
+    if ("error" in auth) return auth.error;
   }
 
   try {
