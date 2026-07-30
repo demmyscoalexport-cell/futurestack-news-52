@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
 import { db } from "@/lib/db";
+import { requireUser } from "@/lib/auth/require-user";
 
 function makeAnthropicClient() {
   const baseURL = process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL;
@@ -10,6 +11,9 @@ function makeAnthropicClient() {
 }
 
 export async function POST(req: NextRequest) {
+  const auth = await requireUser();
+  if ("error" in auth) return auth.error;
+
   const anthropic = makeAnthropicClient();
   if (!anthropic) {
     return NextResponse.json({ error: "AI service not configured" }, { status: 503 });

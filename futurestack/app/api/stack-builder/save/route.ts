@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { requireUser } from "@/lib/auth/require-user";
 
 export async function POST(req: Request) {
+  const auth = await requireUser();
+  if ("error" in auth) return auth.error;
+
   try {
     const { name, description, tools } = await req.json();
 
@@ -14,7 +18,7 @@ export async function POST(req: Request) {
       "-" +
       Date.now().toString(36);
 
-    // 1. Insert the stack
+    // 1. Insert the stack (service role; creator_id left null to avoid Clerk/auth.users FK mismatch)
     const { rows: stackRows } = await db.query(
       `INSERT INTO stacks (slug, name, description, clone_count, rating, featured, created_at, updated_at)
        VALUES ($1, $2, $3, 0, 0, false, NOW(), NOW())
@@ -46,6 +50,7 @@ export async function POST(req: Request) {
       success: true,
       stackId: stack.id,
       shareableUrl: `/stacks/${stack.slug}`,
+      savedBy: auth.user.profileId,
     });
   } catch (error) {
     console.error("[stack-builder/save]", error);

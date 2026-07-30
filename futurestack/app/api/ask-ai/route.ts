@@ -1,5 +1,6 @@
 import { streamText } from "ai";
 import { createAnthropic } from "@ai-sdk/anthropic";
+import { requireUser } from "@/lib/auth/require-user";
 
 function makeClient() {
   const baseURL = process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL;
@@ -11,6 +12,9 @@ function makeClient() {
 }
 
 export async function POST(req: Request) {
+  const auth = await requireUser();
+  if ("error" in auth) return auth.error;
+
   const provider = makeClient();
   if (!provider) {
     return new Response(
@@ -37,10 +41,9 @@ Be honest, balanced, and specific. If you don't know something, say so. Keep res
 Never fabricate features or pricing. Direct users to the tool's website for official pricing.`;
     } else {
       // AI page format: { message: string, context?: string }
+      // Do not allow clients to override the system prompt.
       messages = [{ role: "user", content: body.message ?? "" }];
-      systemPrompt =
-        body.context ??
-        `You are DISCOVA AI — the AI assistant for DISCOVA, Africa's digital discovery operating system.
+      systemPrompt = `You are DISCOVA AI — the AI assistant for DISCOVA, Africa's digital discovery operating system.
 You help African creators, founders, freelancers, and businesses discover tools that work for their realities:
 slow internet, Android devices, Naira budgets, Paystack/Flutterwave payments, and startup affordability.
 Always consider African context in your recommendations. Be practical and specific.`;
