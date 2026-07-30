@@ -27,6 +27,7 @@ import {
   type MagicLinkInput,
   type SignInInput,
 } from "@/lib/validations/auth";
+import { safeRedirectPath } from "@/lib/auth/safe-redirect";
 
 const FEATURES = [
   "Curated AI & SaaS tool reviews",
@@ -38,7 +39,10 @@ const FEATURES = [
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectTo = searchParams.get("redirectTo") || "/dashboard";
+  const redirectTo = safeRedirectPath(
+    searchParams.get("redirectTo"),
+    "/dashboard",
+  );
   const callbackError = searchParams.get("error");
 
   const [showPassword, setShowPassword] = useState(false);
