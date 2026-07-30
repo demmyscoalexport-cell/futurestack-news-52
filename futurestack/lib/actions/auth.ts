@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { safeRedirectPath } from "@/lib/auth/safe-redirect";
 
 // ─── Sign In ──────────────────────────────────────────────────────────────────
 
@@ -20,9 +21,12 @@ export async function signIn(formData: FormData) {
     return { error: error.message };
   }
 
-  const redirectTo = formData.get("redirectTo") as string | null;
+  const redirectTo = safeRedirectPath(
+    formData.get("redirectTo") as string | null,
+    "/",
+  );
   revalidatePath("/", "layout");
-  redirect(redirectTo || "/");
+  redirect(redirectTo);
 }
 
 // ─── Sign Up ──────────────────────────────────────────────────────────────────

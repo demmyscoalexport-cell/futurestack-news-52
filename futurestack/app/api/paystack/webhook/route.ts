@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { claimPaystackReference } from "@/lib/billing/paystack-references";
 
 const PAYSTACK_SECRET = process.env.PAYSTACK_SECRET_KEY ?? "";
 
@@ -46,6 +47,28 @@ export async function POST(req: Request) {
         const email = charge.customer?.email;
         const plan = charge.metadata?.plan ?? "pro";
         const userId = charge.metadata?.userId;
+
+        if (!charge.reference) {
+          console.error("[paystack/webhook] charge.success missing reference");
+          break;
+        }
+
+        const claimed = await claimPaystackReference(supabase, {
+          reference: charge.reference,
+          plan,
+          userId,
+          email,
+          amount: charge.amount,
+          currency: charge.currency,
+          source: "webhook",
+        });
+
+        if (!claimed) {
+          console.log(
+            `[paystack/webhook] Reference already processed — skipping grant ref:${charge.reference}`,
+          );
+          break;
+        }
 
         if (userId) {
           await supabase.from("profiles").update({ plan, updated_at: new Date().toISOString() }).eq("id", userId);

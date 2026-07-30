@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { claimPaystackReference } from "@/lib/billing/paystack-references";
 
 const PAYSTACK_SECRET = process.env.PAYSTACK_SECRET_KEY;
 const BASE = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
@@ -37,9 +38,28 @@ export async function GET(req: Request) {
     const email: string = data.data.customer?.email;
     const plan = meta?.plan ?? "pro";
     const userId = meta?.userId;
+    const amount: number | undefined = data.data.amount;
+    const currency: string | undefined = data.data.currency;
 
-    // Update the user's plan in Supabase profiles
     const supabase = createAdminClient();
+
+    const claimed = await claimPaystackReference(supabase, {
+      reference,
+      plan,
+      userId,
+      email,
+      amount,
+      currency,
+      source: "verify",
+    });
+
+    if (!claimed) {
+      // Reference already granted — do not re-upgrade after cancel/downgrade
+      console.log(
+        `[paystack/verify] Reference already processed — skipping grant ref:${reference}`,
+      );
+      return NextResponse.redirect(`${BASE}/dashboard?upgraded=true&via=paystack`);
+    }
 
     if (userId) {
       await supabase.from("profiles").update({ plan, updated_at: new Date().toISOString() }).eq("id", userId);
@@ -47,9 +67,8 @@ export async function GET(req: Request) {
       await supabase.from("profiles").update({ plan, updated_at: new Date().toISOString() }).eq("email", email);
     }
 
-    // Log the transaction
     console.log(
-      `[paystack/verify] ✓ Payment verified — plan:${plan} email:${email} ref:${reference} amount:${data.data.amount / 100} ${data.data.currency}`,
+      `[paystack/verify] ✓ Payment verified — plan:${plan} email:${email} ref:${reference} amount:${(amount ?? 0) / 100} ${currency}`,
     );
 
     return NextResponse.redirect(`${BASE}/dashboard?upgraded=true&via=paystack`);
