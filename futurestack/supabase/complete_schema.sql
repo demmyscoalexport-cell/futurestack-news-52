@@ -393,7 +393,7 @@ DROP POLICY IF EXISTS "stacks_owner_insert" ON stacks;
 DROP POLICY IF EXISTS "stacks_owner_update" ON stacks;
 DROP POLICY IF EXISTS "stacks_owner_delete" ON stacks;
 CREATE POLICY "stacks_public_read"  ON stacks FOR SELECT USING (true);
-CREATE POLICY "stacks_owner_insert" ON stacks FOR INSERT WITH CHECK (auth.uid() = creator_id OR creator_id IS NULL);
+CREATE POLICY "stacks_owner_insert" ON stacks FOR INSERT WITH CHECK (auth.uid() = creator_id);
 CREATE POLICY "stacks_owner_update" ON stacks FOR UPDATE USING (auth.uid() = creator_id);
 CREATE POLICY "stacks_owner_delete" ON stacks FOR DELETE USING (auth.uid() = creator_id);
 
