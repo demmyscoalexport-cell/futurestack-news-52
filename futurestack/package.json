@@ -22,6 +22,8 @@
     "health:check": "node scripts/health-check.mjs",
     "smoke:routes": "node scripts/smoke-routes.mjs",
     "check": "tsc --noEmit",
+    "security:check-redirect-affiliate": "node scripts/check-critical-redirect-affiliate.mjs",
+    "security:check-stripe-redirect": "node scripts/check-critical-stripe-redirect.mjs",
     "fix": "eslint . --fix && prettier --write .",
     "prepare": "node -e \"if(process.env.HUSKY==='0'||process.env.VERCEL==='1'||process.env.CI==='true')process.exit(0)\" && husky"
   },

@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { getOptionalUser } from "@/lib/auth/require-user";
+import { requireUser } from "@/lib/auth/require-user";
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireUser();
+    if ("error" in auth) return auth.error;
+
     const { toolId, rating, content, userName, location } = await req.json();
 
     if (!toolId || !rating || !content?.trim()) {
@@ -13,19 +16,26 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (rating < 1 || rating > 5) {
+    if (typeof rating !== "number" || rating < 1 || rating > 5) {
       return NextResponse.json(
         { error: "Rating must be between 1 and 5" },
         { status: 400 },
       );
     }
 
-    const user = await getOptionalUser();
+    // Only allow reviews on active catalog tools (blocks spam on pending submissions)
+    const tool = await db.query(
+      `SELECT id FROM tools WHERE id = $1 AND status = 'active' LIMIT 1`,
+      [toolId],
+    );
+    if (!tool.rows[0]) {
+      return NextResponse.json({ error: "Tool not found" }, { status: 404 });
+    }
 
     const displayName =
       userName?.trim() ||
-      user?.fullName ||
-      user?.email?.split("@")[0] ||
+      auth.user.fullName ||
+      auth.user.email?.split("@")[0] ||
       "Anonymous";
 
     const result = await db.query(
@@ -34,11 +44,11 @@ export async function POST(req: NextRequest) {
        RETURNING id, tool_id, user_name, rating, content, location, upvotes, downvotes, created_at`,
       [
         toolId,
-        user?.profileId || null,
-        displayName,
+        auth.user.profileId,
+        displayName.slice(0, 120),
         rating,
-        content.trim(),
-        location?.trim() || null,
+        content.trim().slice(0, 5000),
+        location?.trim()?.slice(0, 120) || null,
       ],
     );
 

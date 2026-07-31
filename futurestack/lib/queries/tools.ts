@@ -197,7 +197,7 @@ export async function getToolBySlug(slug: string) {
        FROM tools t
        LEFT JOIN tool_scores ts ON ts.tool_id = t.id
        LEFT JOIN tool_categories tc ON tc.id = t.category
-       WHERE t.slug = $1`,
+       WHERE t.slug = $1 AND t.status = 'active'`,
       [slug],
     );
     if (!rows[0]) return null;

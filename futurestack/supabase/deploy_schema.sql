@@ -516,6 +516,13 @@ CREATE TRIGGER affiliate_links_updated_at
   BEFORE UPDATE ON affiliate_links
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
+ALTER TABLE affiliate_links ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "affiliate_links_public_read" ON affiliate_links;
+DROP POLICY IF EXISTS "affiliate_links_service_write" ON affiliate_links;
+CREATE POLICY "affiliate_links_public_read" ON affiliate_links FOR SELECT USING (is_active = true);
+CREATE POLICY "affiliate_links_service_write" ON affiliate_links FOR ALL
+  USING (auth.role() = 'service_role') WITH CHECK (auth.role() = 'service_role');
+
 -- ──────────────────────────────────────────────────────────
 -- AFFILIATE CLICKS  (immutable event log — no updates)
 -- ──────────────────────────────────────────────────────────
@@ -531,6 +538,15 @@ CREATE TABLE IF NOT EXISTS affiliate_clicks (
 
 CREATE INDEX IF NOT EXISTS affiliate_clicks_tool_idx ON affiliate_clicks(tool_id);
 CREATE INDEX IF NOT EXISTS affiliate_clicks_time_idx ON affiliate_clicks(clicked_at DESC);
+
+ALTER TABLE affiliate_clicks ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "affiliate_clicks_anon_insert" ON affiliate_clicks;
+DROP POLICY IF EXISTS "affiliate_clicks_no_public_read" ON affiliate_clicks;
+DROP POLICY IF EXISTS "affiliate_clicks_service_write" ON affiliate_clicks;
+CREATE POLICY "affiliate_clicks_anon_insert" ON affiliate_clicks FOR INSERT WITH CHECK (true);
+CREATE POLICY "affiliate_clicks_no_public_read" ON affiliate_clicks FOR SELECT USING (false);
+CREATE POLICY "affiliate_clicks_service_write" ON affiliate_clicks FOR ALL
+  USING (auth.role() = 'service_role') WITH CHECK (auth.role() = 'service_role');
 
 -- ──────────────────────────────────────────────────────────
 -- OPPORTUNITIES  (jobs, grants, scholarships, gigs, etc.)

@@ -1,9 +1,11 @@
 import Stripe from "stripe";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { planForStripePriceId } from "@/lib/billing/stripe-plans";
 
 const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY;
-const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET || "";
+const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
 
 export async function POST(req: Request) {
   if (!STRIPE_SECRET_KEY) {
@@ -13,10 +15,21 @@ export async function POST(req: Request) {
     );
   }
 
+  // Fail closed: empty/missing secret makes HMAC forgery trivial (HMAC key "").
+  if (!webhookSecret) {
+    return NextResponse.json(
+      { error: "Stripe webhook secret is not configured" },
+      { status: 503 },
+    );
+  }
+
   const stripe = new Stripe(STRIPE_SECRET_KEY, { apiVersion: "2026-03-25.dahlia" });
 
   const payload = await req.text();
-  const sig = req.headers.get("stripe-signature") as string;
+  const sig = req.headers.get("stripe-signature");
+  if (!sig) {
+    return NextResponse.json({ error: "Missing stripe-signature header" }, { status: 400 });
+  }
 
   let event: Stripe.Event;
   try {
@@ -33,8 +46,10 @@ export async function POST(req: Request) {
       case "checkout.session.completed": {
         const session = event.data.object as Stripe.Checkout.Session;
         const userEmail = session.customer_email || session.customer_details?.email;
-        const subscriptionId = session.subscription as string;
-        const customerId = session.customer as string;
+        const subscriptionId =
+          typeof session.subscription === "string" ? session.subscription : session.subscription?.id;
+        const customerId =
+          typeof session.customer === "string" ? session.customer : session.customer?.id;
 
         if (!userEmail && !customerId) break;
 
@@ -42,30 +57,71 @@ export async function POST(req: Request) {
           expand: ["line_items"],
         });
         const priceId = expandedSession.line_items?.data[0]?.price?.id;
-        const proIds = [
-          process.env.STRIPE_PRO_MONTHLY_PRICE_ID,
-          process.env.STRIPE_PRO_ANNUAL_PRICE_ID,
-        ];
-        const plan = proIds.includes(priceId ?? "") ? "pro" : "team";
+        const plan = planForStripePriceId(priceId);
 
-        // Store subscription in newsletter_subscribers extended fields or a dedicated table
-        // For now log the successful subscription
-        console.log(`[stripe/webhook] Subscription created: ${plan} for ${userEmail}, sub: ${subscriptionId}`);
+        // Never default unknown / missing prices to a paid plan.
+        if (!plan) {
+          console.warn(
+            `[stripe/webhook] Ignoring checkout ${session.id}: price ${priceId ?? "(none)"} is not allowlisted`,
+          );
+          break;
+        }
 
-        // Upsert into newsletter_subscribers to mark as pro
+        console.log(
+          `[stripe/webhook] Subscription created: ${plan} for ${userEmail}, sub: ${subscriptionId}`,
+        );
+
         if (userEmail) {
-          await db.query(
-            `INSERT INTO newsletter_subscribers (email, status, subscribed_at)
-             VALUES ($1, 'active', NOW())
-             ON CONFLICT (email) DO UPDATE SET status = 'active', updated_at = NOW()`,
-            [userEmail.toLowerCase()],
-          ).catch(() => {});
+          const supabase = createAdminClient();
+          const updates: Record<string, string> = {
+            plan,
+            updated_at: new Date().toISOString(),
+          };
+          if (customerId) updates.stripe_customer_id = customerId;
+          if (subscriptionId) updates.stripe_subscription_id = subscriptionId;
+
+          const { error: profileError } = await supabase
+            .from("profiles")
+            .update(updates)
+            .eq("email", userEmail.toLowerCase());
+          if (profileError) {
+            console.error("[stripe/webhook] profile update failed:", profileError.message);
+          }
+
+          await db
+            .query(
+              `INSERT INTO newsletter_subscribers (email, status, subscribed_at)
+               VALUES ($1, 'active', NOW())
+               ON CONFLICT (email) DO UPDATE SET status = 'active', updated_at = NOW()`,
+              [userEmail.toLowerCase()],
+            )
+            .catch(() => {});
         }
         break;
       }
 
       case "customer.subscription.deleted": {
         const subscription = event.data.object as Stripe.Subscription;
+        const customerId =
+          typeof subscription.customer === "string"
+            ? subscription.customer
+            : subscription.customer?.id;
+
+        if (customerId) {
+          const supabase = createAdminClient();
+          const { error } = await supabase
+            .from("profiles")
+            .update({
+              plan: "free",
+              stripe_subscription_id: null,
+              updated_at: new Date().toISOString(),
+            })
+            .eq("stripe_customer_id", customerId);
+          if (error) {
+            console.error("[stripe/webhook] downgrade failed:", error.message);
+          }
+        }
+
         console.log(`[stripe/webhook] Subscription cancelled: ${subscription.id}`);
         break;
       }

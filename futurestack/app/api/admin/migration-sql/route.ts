@@ -1,5 +1,6 @@
 import { readFileSync } from "fs";
 import { join } from "path";
+import { requireAdmin } from "@/lib/supabase/admin-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,9 @@ const steps: Record<string, { file: string; label: string }> = {
 };
 
 export async function GET(request: Request) {
+  const auth = await requireAdmin();
+  if ("error" in auth) return auth.error;
+
   const { searchParams } = new URL(request.url);
   const step = searchParams.get("step");
 
