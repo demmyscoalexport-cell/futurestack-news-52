@@ -106,6 +106,10 @@ AS $$
   FROM affiliate_clicks;
 $$;
 
+REVOKE ALL ON FUNCTION get_affiliate_stats() FROM PUBLIC;
+REVOKE ALL ON FUNCTION get_affiliate_stats() FROM anon, authenticated;
+GRANT EXECUTE ON FUNCTION get_affiliate_stats() TO service_role;
+
 -- ── 12. RPC: per-tool affiliate data + click counts ───────────────
 CREATE OR REPLACE FUNCTION get_affiliate_tools()
 RETURNS TABLE (
@@ -159,6 +163,10 @@ AS $$
     t.name ASC;
 $$;
 
+REVOKE ALL ON FUNCTION get_affiliate_tools() FROM PUBLIC;
+REVOKE ALL ON FUNCTION get_affiliate_tools() FROM anon, authenticated;
+GRANT EXECUTE ON FUNCTION get_affiliate_tools() TO service_role;
+
 -- ── 13. RPC: daily click trend (30 days) ─────────────────────────
 CREATE OR REPLACE FUNCTION get_affiliate_daily_trend()
 RETURNS TABLE (day date, clicks bigint)
@@ -172,6 +180,10 @@ AS $$
   GROUP BY 1
   ORDER BY 1 ASC;
 $$;
+
+REVOKE ALL ON FUNCTION get_affiliate_daily_trend() FROM PUBLIC;
+REVOKE ALL ON FUNCTION get_affiliate_daily_trend() FROM anon, authenticated;
+GRANT EXECUTE ON FUNCTION get_affiliate_daily_trend() TO service_role;
 
 -- ── 14. RPC: top tools by clicks ─────────────────────────────────
 CREATE OR REPLACE FUNCTION get_top_affiliate_tools(p_days int DEFAULT 30, p_limit int DEFAULT 10)
@@ -188,6 +200,10 @@ AS $$
   ORDER BY clicks DESC
   LIMIT p_limit;
 $$;
+
+REVOKE ALL ON FUNCTION get_top_affiliate_tools(int, int) FROM PUBLIC;
+REVOKE ALL ON FUNCTION get_top_affiliate_tools(int, int) FROM anon, authenticated;
+GRANT EXECUTE ON FUNCTION get_top_affiliate_tools(int, int) TO service_role;
 
 -- ── 15. Platform analytics summary ───────────────────────────────
 -- NOTE: tools uses is_featured (not featured), articles status is lowercase 'published'
@@ -209,3 +225,7 @@ AS $$
     'total_clicks',      (SELECT COUNT(*)   FROM affiliate_clicks)
   );
 $$;
+
+REVOKE ALL ON FUNCTION get_platform_stats() FROM PUBLIC;
+REVOKE ALL ON FUNCTION get_platform_stats() FROM anon, authenticated;
+GRANT EXECUTE ON FUNCTION get_platform_stats() TO service_role;

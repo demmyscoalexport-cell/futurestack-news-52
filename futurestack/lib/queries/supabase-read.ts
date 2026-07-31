@@ -94,6 +94,7 @@ export async function supabaseGetToolBySlug(slug: string): Promise<Row | null> {
     .from("tools")
     .select(TOOL_SELECT)
     .eq("slug", slug)
+    .eq("status", "active")
     .maybeSingle();
   if (error) throw new Error(error.message);
   return data ? mapToolRow(data) : null;
