@@ -84,11 +84,10 @@ export default function AccountPage() {
       return;
     }
 
-    // Also update profiles table
+    // Also update profiles table (never write role/plan from the browser client)
     await supabase.from("profiles").upsert({
       id: user!.id,
       full_name: data.full_name,
-      role: selectedRole,
       bio: data.bio,
       website: data.website,
       twitter: data.twitter,
