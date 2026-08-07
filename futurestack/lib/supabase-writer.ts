@@ -85,8 +85,19 @@ interface ArticleInput {
   source_url?:   string | null;
 }
 
-/** Upsert an article to Supabase (returns the saved slug) */
-export async function upsertArticle(input: ArticleInput): Promise<string | null> {
+/**
+ * Insert an article into Supabase.
+ *
+ * By default this never overwrites an existing slug. Automated GNews/daily
+ * writers previously used `.upsert({ onConflict: "slug" })`, which could
+ * clobber editorial drafts/featured posts (and reset featured/author/images)
+ * whenever a generated title collided with a live slug.
+ *
+ * Pass `overwrite: true` only for intentional AI regeneration of the same slug.
+ */
+export async function upsertArticle(
+  input: ArticleInput & { overwrite?: boolean },
+): Promise<string | null> {
   const supabase = client();
 
   const payload: Record<string, unknown> = {
@@ -106,14 +117,62 @@ export async function upsertArticle(input: ArticleInput): Promise<string | null>
     updated_at:   new Date().toISOString(),
   };
 
+  const { data: existing, error: lookupError } = await supabase
+    .from("articles")
+    .select("slug, featured")
+    .eq("slug", input.slug)
+    .maybeSingle();
+
+  if (lookupError) {
+    console.error("[supabase-writer] upsertArticle lookup error:", lookupError.message);
+    return null;
+  }
+
+  if (existing?.slug) {
+    // Never clobber featured editorial posts, even for AI regeneration.
+    if (existing.featured || !input.overwrite) {
+      console.warn(
+        `[supabase-writer] skipping write for existing article slug: ${input.slug}`,
+      );
+      return existing.slug;
+    }
+
+    // Intentional AI refresh: update body fields only — do not reset
+    // featured/author/created_at via a full-row upsert.
+    const { data, error } = await supabase
+      .from("articles")
+      .update({
+        title: payload.title,
+        excerpt: payload.excerpt,
+        content: payload.content,
+        featured_image: payload.featured_image,
+        category: payload.category,
+        tags: payload.tags,
+        read_time: payload.read_time,
+        status: payload.status,
+        published_at: payload.published_at,
+        updated_at: payload.updated_at,
+      })
+      .eq("slug", input.slug)
+      .select("slug")
+      .single();
+
+    if (error) {
+      console.error("[supabase-writer] upsertArticle update error:", error.message);
+      return null;
+    }
+
+    return data?.slug ?? null;
+  }
+
   const { data, error } = await supabase
     .from("articles")
-    .upsert(payload, { onConflict: "slug" })
+    .insert(payload)
     .select("slug")
     .single();
 
   if (error) {
-    console.error("[supabase-writer] upsertArticle error:", error.message);
+    console.error("[supabase-writer] upsertArticle insert error:", error.message);
     return null;
   }
 

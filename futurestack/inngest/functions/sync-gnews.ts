@@ -246,21 +246,26 @@ Write the full DISCOVA article now. Return ONLY valid JSON.`,
           ],
         );
 
-        // Also write to Supabase (the live database)
-        await upsertArticle({
-          title,
-          slug,
-          excerpt,
-          content,
-          hero_image:  raw.image || null,
-          author_id:   authorId,
-          category:    category ?? "ai-tools",
-          tags,
-          read_time:   readingTime,
-          status:      "published",
-        }).catch(() => {});
+        // Only dual-write when Postgres actually inserted a new row. The previous
+        // unconditional upsert could overwrite an existing Supabase article when
+        // Postgres hit ON CONFLICT DO NOTHING (or when slugs collided).
+        const inserted = rows[0] as { id: string; slug: string; status: string } | undefined;
+        if (inserted) {
+          await upsertArticle({
+            title,
+            slug,
+            excerpt,
+            content,
+            hero_image:  raw.image || null,
+            author_id:   authorId,
+            category:    category ?? "ai-tools",
+            tags,
+            read_time:   readingTime,
+            status:      "published",
+          }).catch(() => {});
+        }
 
-        return rows[0] as { id: string; slug: string; status: string } | undefined;
+        return inserted;
       });
 
       if (result) {
