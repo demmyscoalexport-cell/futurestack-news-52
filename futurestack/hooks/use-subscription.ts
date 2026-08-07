@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import { useAuth } from "@/components/providers/auth-provider";
 
 export type Plan = "free" | "pro" | "team";
@@ -17,6 +16,11 @@ const FEATURE_GATES: Record<string, Plan[]> = {
   pro_newsletter: ["pro", "team"],
 };
 
+function asPlan(value: unknown): Plan {
+  if (value === "pro" || value === "team" || value === "free") return value;
+  return "free";
+}
+
 export function useSubscription() {
   const { user, isLoading: authLoading } = useAuth();
   const [plan, setPlan] = useState<Plan>("free");
@@ -25,21 +29,24 @@ export function useSubscription() {
   useEffect(() => {
     if (authLoading) return;
 
-    if (!user?.id || !isSupabaseConfigured()) {
+    if (!user?.id) {
       setPlan("free");
       setLoading(false);
       return;
     }
 
-    const supabase = createClient();
+    // Read plan via authenticated API — profiles.plan is no longer publicly selectable.
     void (async () => {
       try {
-        const { data: profile } = await supabase
-          .from("profiles")
-          .select("plan")
-          .eq("id", user.id)
-          .maybeSingle();
-        if (profile?.plan) setPlan(profile.plan as Plan);
+        const res = await fetch("/api/user/plan");
+        if (!res.ok) {
+          setPlan("free");
+          return;
+        }
+        const data = (await res.json()) as { plan?: unknown };
+        setPlan(asPlan(data.plan));
+      } catch {
+        setPlan("free");
       } finally {
         setLoading(false);
       }

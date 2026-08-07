@@ -407,6 +407,18 @@ DROP POLICY IF EXISTS "profiles_owner_write" ON profiles;
 CREATE POLICY "profiles_public_read" ON profiles FOR SELECT USING (true);
 CREATE POLICY "profiles_owner_write" ON profiles FOR UPDATE USING (auth.uid() = id);
 
+-- Column-level lockdown: public/authenticated clients may only read display
+-- fields. email, clerk_user_id, role, plan, and Stripe IDs stay service-role.
+REVOKE SELECT ON TABLE profiles FROM anon, authenticated;
+GRANT SELECT (
+  id, full_name, avatar_url, bio, website, twitter, ai_tool_score, created_at, updated_at
+) ON TABLE profiles TO anon, authenticated;
+REVOKE UPDATE ON TABLE profiles FROM anon, authenticated;
+GRANT UPDATE (
+  full_name, avatar_url, bio, website, twitter, primary_goals, monthly_tool_budget,
+  team_size, onboarding_completed, notification_preferences, updated_at
+) ON TABLE profiles TO authenticated;
+
 -- ──────────────────────────────────────────────────────────
 -- NEWSLETTER SUBSCRIBERS
 -- ──────────────────────────────────────────────────────────

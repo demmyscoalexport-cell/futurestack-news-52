@@ -12,6 +12,7 @@ interface ContentfulMgmtEntry {
     id: string;
     version: number;
   };
+  fields?: EntryFields;
 }
 
 function requireManagementConfig() {
@@ -53,7 +54,30 @@ function environmentBasePath() {
   return `/spaces/${config.contentful.spaceId}/environments/${config.contentful.environment}`;
 }
 
-function localizeFields(fields: EntryFields) {
+/** Drop null/undefined so importers do not serialize empty locale shells. */
+export function compactEntryFields(fields: EntryFields): EntryFields {
+  return Object.fromEntries(
+    Object.entries(fields).filter(([, value]) => value !== undefined && value !== null),
+  );
+}
+
+/**
+ * On update, also drop empty strings/arrays. Pipeline normalizers default missing
+ * optional fields to "" / [], which must not wipe curated CMS values on PUT.
+ * Booleans and numbers (including false/0) are preserved.
+ */
+export function compactEntryFieldsForUpdate(fields: EntryFields): EntryFields {
+  return Object.fromEntries(
+    Object.entries(fields).filter(([, value]) => {
+      if (value === undefined || value === null) return false;
+      if (typeof value === "string" && value.trim() === "") return false;
+      if (Array.isArray(value) && value.length === 0) return false;
+      return true;
+    }),
+  );
+}
+
+export function localizeFields(fields: EntryFields): EntryFields {
   return Object.fromEntries(
     Object.entries(fields).map(([key, value]) => [
       key,
@@ -62,6 +86,39 @@ function localizeFields(fields: EntryFields) {
       },
     ]),
   );
+}
+
+/**
+ * Contentful Management PUT replaces the entire fields object — omitted keys are
+ * deleted. Merge patch locales onto the existing entry so partial imports cannot
+ * erase curated fields (FAQs, gallery, SEO, AI summaries, etc.).
+ */
+export function mergeLocalizedEntryFields(
+  existingFields: EntryFields,
+  patchFields: EntryFields,
+): EntryFields {
+  const merged: EntryFields = { ...existingFields };
+
+  for (const [key, patchValue] of Object.entries(patchFields)) {
+    const existingValue = existingFields[key];
+    if (
+      existingValue &&
+      typeof existingValue === "object" &&
+      !Array.isArray(existingValue) &&
+      patchValue &&
+      typeof patchValue === "object" &&
+      !Array.isArray(patchValue)
+    ) {
+      merged[key] = {
+        ...(existingValue as Record<string, unknown>),
+        ...(patchValue as Record<string, unknown>),
+      };
+      continue;
+    }
+    merged[key] = patchValue;
+  }
+
+  return merged;
 }
 
 export async function findEntryBySlug(contentType: string, slug: string) {
@@ -96,23 +153,26 @@ export async function upsertEntryBySlug(options: {
   }
 
   const existing = await findEntryBySlug(contentType, slug);
-  const localizedFields = localizeFields(fields);
-
   const basePath = `${environmentBasePath()}/entries`;
   let entry: ContentfulMgmtEntry;
 
   if (existing) {
+    // Contentful does not merge on PUT — send existing fields + non-empty patch.
+    const patch = localizeFields(compactEntryFieldsForUpdate(fields));
+    const mergedFields = mergeLocalizedEntryFields(existing.fields ?? {}, patch);
+
     const response = await managementRequest(`${basePath}/${existing.sys.id}`, {
       method: "PUT",
       headers: {
         "X-Contentful-Version": String(existing.sys.version),
       },
       body: JSON.stringify({
-        fields: localizedFields,
+        fields: mergedFields,
       }),
     });
     entry = (await response.json()) as ContentfulMgmtEntry;
   } else {
+    const localizedFields = localizeFields(compactEntryFields(fields));
     const response = await managementRequest(basePath, {
       method: "POST",
       headers: {

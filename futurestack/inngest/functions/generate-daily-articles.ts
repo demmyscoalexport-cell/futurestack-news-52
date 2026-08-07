@@ -300,6 +300,9 @@ Write the full article now. Return ONLY valid JSON.`,
             read_time:  Math.max(1, Math.ceil(wordCount / 200)),
             status:     "published",
             featured:   false,
+            // Daily generator intentionally refreshes its own AI slugs in Postgres
+            // via ON CONFLICT DO UPDATE; mirror that on Supabase only for this path.
+            overwrite:  true,
           }).catch(e => logger.warn(`Supabase write failed: ${e}`));
         });
       }

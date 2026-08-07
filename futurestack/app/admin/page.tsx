@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 import { redirect } from "next/navigation";
 import { checkAdminOrRedirect } from "@/lib/supabase/admin-guard";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { db } from "@/lib/db";
 import Link from "next/link";
 import {
@@ -30,7 +31,11 @@ async function getAdminData() {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) redirect("/login");
 
-  const { data: profile } = await supabase
+  // Admin reads use the service-role client — sensitive profiles columns are
+  // no longer selectable via the anon/authenticated PostgREST grants.
+  const admin = createAdminClient();
+
+  const { data: profile } = await admin
     .from("profiles")
     .select("role, full_name")
     .eq("id", session.user.id)
@@ -45,20 +50,20 @@ async function getAdminData() {
     affiliateStats,
     pendingPHResult,
   ] = await Promise.all([
-    supabase
+    admin
       .from("tools")
       .select("*", { count: "exact", head: true })
       .eq("status", "pending"),
-    supabase
+    admin
       .from("reviews")
       .select("*", { count: "exact", head: true })
       .eq("status", "pending"),
-    supabase.from("profiles").select("*", { count: "exact", head: true }),
-    supabase
+    admin.from("profiles").select("*", { count: "exact", head: true }),
+    admin
       .from("articles")
       .select("*", { count: "exact", head: true })
       .eq("status", "PUBLISHED"),
-    supabase
+    admin
       .from("tools")
       .select("id, name, slug, status, created_at")
       .order("created_at", { ascending: false })
