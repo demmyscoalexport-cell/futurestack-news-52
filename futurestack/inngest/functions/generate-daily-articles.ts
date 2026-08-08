@@ -252,6 +252,8 @@ Write the full article now. Return ONLY valid JSON.`,
         const readingTime = Math.max(1, Math.ceil(wordCount / 200));
         const excerpt = result.excerpt || plan.excerpt || "";
 
+        // Refresh only non-featured AI rows for the same slug. Never clobber
+        // editorial posts (is_ai_generated = false) or featured content.
         const { rows } = await db.query(
           `INSERT INTO articles (
              title, slug, excerpt, content, hero_image, cover_image_url,
@@ -267,6 +269,8 @@ Write the full article now. Return ONLY valid JSON.`,
              content = EXCLUDED.content,
              hero_image = EXCLUDED.hero_image,
              updated_at = NOW()
+           WHERE articles.is_ai_generated IS TRUE
+             AND COALESCE(articles.is_featured, false) = false
            RETURNING id, slug, status`,
           [
             result.title || plan.title,

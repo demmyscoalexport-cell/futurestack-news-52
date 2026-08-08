@@ -260,7 +260,9 @@ export const syncAfricaNews = inngest.createFunction(
         const readingTime = Math.max(2, Math.ceil(wordCount / 200));
         const publishedAt = articleItem.pubDate ? new Date(articleItem.pubDate).toISOString() : new Date().toISOString();
 
-        await db.query(
+        // Insert-or-skip: a slug collision with an editorial (or prior) post
+        // must not rewrite title/excerpt/source_url attribution.
+        const { rows: inserted } = await db.query(
           `INSERT INTO articles
              (slug, title, excerpt, content, tags, status,
               author_id, category_id,
@@ -274,12 +276,8 @@ export const syncAfricaNews = inngest.createFunction(
                    $8,$9,
                    $10,$11,$12,
                    $13,$14)
-           ON CONFLICT (slug) DO UPDATE SET
-             title        = EXCLUDED.title,
-             excerpt      = EXCLUDED.excerpt,
-             source_name  = EXCLUDED.source_name,
-             source_url   = EXCLUDED.source_url,
-             updated_at   = NOW()`,
+           ON CONFLICT (slug) DO NOTHING
+           RETURNING slug`,
           [
             slug,
             expanded.title,
@@ -298,6 +296,7 @@ export const syncAfricaNews = inngest.createFunction(
           ],
         );
 
+        if (!inserted[0]?.slug) return null;
         return { slug, title: expanded.title, source: articleFeed.name };
       });
 

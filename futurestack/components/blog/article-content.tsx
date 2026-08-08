@@ -2,6 +2,11 @@
 
 import { useEffect } from "react";
 import { cn } from "@/lib/utils";
+import {
+  escapeHtml,
+  safeMarkdownImage,
+  safeMarkdownLink,
+} from "@/lib/markdown/safe-html";
 
 interface ArticleContentProps {
   content: string;
@@ -10,16 +15,13 @@ interface ArticleContentProps {
 
 function processMarkdown(md: string): string {
   if (!md) return "";
-  let html = md
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
+  let html = escapeHtml(md);
 
   // Code blocks
   html = html.replace(
     /```(\w*)\n?([\s\S]*?)```/g,
     (_, lang, code) =>
-      `<pre class="blog-code-block" data-lang="${lang || "code"}"><code>${code.trim()}</code></pre>`
+      `<pre class="blog-code-block" data-lang="${escapeHtml(lang || "code")}"><code>${code.trim()}</code></pre>`
   );
 
   // Inline code
@@ -57,16 +59,14 @@ function processMarkdown(md: string): string {
   html = html.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
   html = html.replace(/\*(.+?)\*/g, "<em>$1</em>");
 
-  // Links
-  html = html.replace(
-    /\[([^\]]+)\]\(([^)]+)\)/g,
-    '<a href="$2" class="blog-link" target="_blank" rel="noopener noreferrer">$1</a>'
+  // Images before links so ![alt](src) is not treated as a bare link
+  html = html.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_, alt, src) =>
+    safeMarkdownImage(alt, src, "blog-image"),
   );
 
-  // Images
-  html = html.replace(
-    /!\[([^\]]*)\]\(([^)]+)\)/g,
-    '<img src="$2" alt="$1" class="blog-image" loading="lazy" />'
+  // Links
+  html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, href) =>
+    safeMarkdownLink(label, href, "blog-link"),
   );
 
   // Unordered lists

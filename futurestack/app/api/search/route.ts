@@ -13,16 +13,23 @@ type SearchArticle = {
   href: string;
 };
 
+/** Strip PostgREST filter metacharacters before interpolating into `.or()`. */
+function sanitizePostgrestSearch(term: string): string {
+  return term.replace(/[,()\\]/g, " ").replace(/%/g, "").trim();
+}
+
 async function searchArticles(searchTerm: string, limit: number): Promise<SearchArticle[]> {
+  const safeTerm = sanitizePostgrestSearch(searchTerm);
   const like = `%${searchTerm}%`;
   try {
     if (shouldUseSupabaseRest()) {
+      if (!safeTerm) return [];
       const supa = createAdminClient();
       const { data } = await supa
         .from("articles")
         .select("id, title, slug, excerpt")
         .eq("status", "published")
-        .or(`title.ilike.%${searchTerm}%,excerpt.ilike.%${searchTerm}%,slug.ilike.%${searchTerm}%`)
+        .or(`title.ilike.%${safeTerm}%,excerpt.ilike.%${safeTerm}%,slug.ilike.%${safeTerm}%`)
         .order("published_at", { ascending: false })
         .limit(limit);
       return (data ?? []).map((row) => ({
