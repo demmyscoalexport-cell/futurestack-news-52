@@ -126,6 +126,8 @@ Return JSON: {"meta_title": "...", "meta_description": "...", "og_title": "...",
       const content = articleContent.body || articleContent.content || "";
       const wordCount = content.split(/\s+/).length;
 
+      // Never overwrite an existing slug — AI/SEO slug collisions must not
+      // clobber editorial (or previously published) article content.
       const { rows } = await db.query(
         `INSERT INTO articles (
            title, slug, excerpt, content, hero_image, cover_image_url,
@@ -133,9 +135,7 @@ Return JSON: {"meta_title": "...", "meta_description": "...", "og_title": "...",
            reading_time, word_count, seo_title, seo_description,
            published_at, created_at, updated_at
          ) VALUES ($1,$2,$3,$4,$5,$5,$6,$7,$8,$9,false,true,$10,$11,$12,$13,$14,NOW(),NOW())
-         ON CONFLICT (slug) DO UPDATE SET
-           title = EXCLUDED.title, content = EXCLUDED.content, status = EXCLUDED.status,
-           hero_image = EXCLUDED.hero_image, updated_at = NOW()
+         ON CONFLICT (slug) DO NOTHING
          RETURNING id, slug, status`,
         [
           articleContent.title,

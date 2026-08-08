@@ -60,9 +60,14 @@ export async function supabaseGetTools(opts: {
   if (isNew) q = q.eq("is_new", true);
   if (isFeatured) q = q.eq("is_featured", true);
   if (search) {
-    q = q.or(
-      `name.ilike.%${search}%,tagline.ilike.%${search}%,description.ilike.%${search}%`,
-    );
+    // Strip PostgREST filter metacharacters — service-role client must not
+    // interpolate raw user input into `.or()` filter strings.
+    const safeSearch = search.replace(/[,()\\]/g, " ").replace(/%/g, "").trim();
+    if (safeSearch) {
+      q = q.or(
+        `name.ilike.%${safeSearch}%,tagline.ilike.%${safeSearch}%,description.ilike.%${safeSearch}%`,
+      );
+    }
   }
 
   q = q

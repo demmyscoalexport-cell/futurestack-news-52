@@ -13,6 +13,7 @@ import {
   BookOpen,
   GraduationCap,
 } from "lucide-react";
+import { escapeHtml, safeMarkdownLink } from "@/lib/markdown/safe-html";
 
 interface GuidePageProps {
   params: Promise<{ slug: string }>;
@@ -46,12 +47,14 @@ function markdownToHtml(md: string): string {
   };
 
   const inlineFormat = (text: string) =>
-    text
+    escapeHtml(text)
       .replace(/\*\*\*(.+?)\*\*\*/g, "<strong><em>$1</em></strong>")
       .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
       .replace(/\*(.+?)\*/g, "<em>$1</em>")
       .replace(/`(.+?)`/g, "<code>$1</code>")
-      .replace(/\[(.+?)\]\((.+?)\)/g, '<a href="$2" class="text-primary underline" target="_blank" rel="noopener noreferrer">$1</a>');
+      .replace(/\[(.+?)\]\((.+?)\)/g, (_, label, href) =>
+        safeMarkdownLink(label, href, "text-primary underline"),
+      );
 
   let i = 0;
   while (i < lines.length) {
