@@ -21,6 +21,7 @@
     "sync:contentful": "node scripts/sync-contentful-rest.mjs --limit 50",
     "health:check": "node scripts/health-check.mjs",
     "smoke:routes": "node scripts/smoke-routes.mjs",
+    "security:check-ph-contentful-watchdog": "node scripts/check-critical-ph-contentful-watchdog.mjs",
     "check": "tsc --noEmit",
     "fix": "eslint . --fix && prettier --write .",
     "prepare": "node -e \"if(process.env.HUSKY==='0'||process.env.VERCEL==='1'||process.env.CI==='true')process.exit(0)\" && husky"

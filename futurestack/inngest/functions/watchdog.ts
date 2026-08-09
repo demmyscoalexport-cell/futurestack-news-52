@@ -25,22 +25,49 @@ async function getMetrics(): Promise<HealthMetrics> {
   try {
     const supabase = createAdminClient();
 
-    const [toolsTotal, toolsAll, articlesPublished, articlesTotal, stacks] = await Promise.all([
-      supabase.from("tools").select("*", { count: "exact", head: true }).eq("featured", true),
-      supabase.from("tools").select("*", { count: "exact", head: true }),
-      supabase.from("articles").select("*", { count: "exact", head: true }).eq("status", "PUBLISHED"),
-      supabase.from("articles").select("*", { count: "exact", head: true }),
-      supabase.from("stacks").select("*", { count: "exact", head: true }),
-    ]);
+    // Column/status values must match live schema (is_featured, status='published').
+    // Wrong filters previously made publishedArticles always 0 → hourly news-sync storm.
+    const [toolsAll, toolsActive, articlesPublished, articlesTotal, stacks] =
+      await Promise.all([
+        supabase.from("tools").select("*", { count: "exact", head: true }),
+        supabase
+          .from("tools")
+          .select("*", { count: "exact", head: true })
+          .eq("status", "active"),
+        supabase
+          .from("articles")
+          .select("*", { count: "exact", head: true })
+          .eq("status", "published"),
+        supabase.from("articles").select("*", { count: "exact", head: true }),
+        supabase.from("stacks").select("*", { count: "exact", head: true }),
+      ]);
+
+    const anyError =
+      toolsAll.error ||
+      toolsActive.error ||
+      articlesPublished.error ||
+      articlesTotal.error ||
+      stacks.error;
+    if (anyError) {
+      return {
+        tools: 0,
+        activeTools: 0,
+        articles: 0,
+        publishedArticles: 0,
+        stacks: 0,
+        dbReachable: false,
+        checkedAt: new Date().toISOString(),
+      };
+    }
 
     return {
-      tools:            toolsAll.count ?? 0,
-      activeTools:      toolsAll.count ?? 0,
-      articles:         articlesTotal.count ?? 0,
+      tools: toolsAll.count ?? 0,
+      activeTools: toolsActive.count ?? 0,
+      articles: articlesTotal.count ?? 0,
       publishedArticles: articlesPublished.count ?? 0,
-      stacks:           stacks.count ?? 0,
-      dbReachable:      true,
-      checkedAt:        new Date().toISOString(),
+      stacks: stacks.count ?? 0,
+      dbReachable: true,
+      checkedAt: new Date().toISOString(),
     };
   } catch {
     return {
