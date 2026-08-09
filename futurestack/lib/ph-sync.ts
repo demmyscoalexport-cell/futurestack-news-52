@@ -26,10 +26,10 @@ export async function getExistingPHKeys(): Promise<{
   slugs: Set<string>;
 }> {
   const supa = getSupabaseAdmin();
-  const { data, error } = await supa
-    .from("tools")
-    .select("website_url, slug")
-    .in("status", ["active", "pending_review"]);
+  // Include EVERY status (active, pending_review, inactive, rejected, …).
+  // Filtering to only live rows let Product Hunt upserts resurrect archived /
+  // rejected tools and overwrite curated catalog fields via onConflict slug.
+  const { data, error } = await supa.from("tools").select("website_url, slug");
   if (error) throw new Error(error.message);
 
   const urls = new Set<string>();
@@ -131,17 +131,22 @@ function buildToolRow(post: PHPost) {
   };
 }
 
-/** Upsert one PH post into tools + tool_scores via Supabase REST. */
-export async function upsertPHPost(post: PHPost): Promise<PHUpsertMeta> {
+/**
+ * Insert one PH post into tools + tool_scores via Supabase REST.
+ * Insert-only: never overwrite / resurrect an existing slug (race-safe).
+ * Returns null when the slug already exists.
+ */
+export async function upsertPHPost(post: PHPost): Promise<PHUpsertMeta | null> {
   const supa = getSupabaseAdmin();
   const { toolRow, scoreRow, meta } = buildToolRow(post);
 
   const { data, error } = await supa
     .from("tools")
-    .upsert(toolRow, { onConflict: "slug" })
+    .upsert(toolRow, { onConflict: "slug", ignoreDuplicates: true })
     .select("id")
-    .single();
+    .maybeSingle();
   if (error) throw new Error(error.message);
+  if (!data?.id) return null;
 
   const { error: scoreError } = await supa.from("tool_scores").upsert(
     { tool_id: data.id, ...scoreRow },

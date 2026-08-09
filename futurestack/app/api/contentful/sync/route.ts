@@ -81,14 +81,17 @@ async function upsertWithFallback(
   table: "tools" | "articles",
   payloads: Array<Record<string, unknown>>,
   onConflict: string,
+  /** Columns written on INSERT only — preserved across publish/republish. */
+  insertOnlyColumns: string[] = [],
 ) {
+  const insertOnly = new Set(insertOnlyColumns);
   let lastError: string | null = null;
   for (const payload of payloads) {
     try {
       const cols = Object.keys(payload);
       const vals = cols.map((_, i) => `$${i + 1}`);
       const updates = cols
-        .filter((c) => c !== onConflict)
+        .filter((c) => c !== onConflict && !insertOnly.has(c))
         .map((c) => `${c} = EXCLUDED.${c}`)
         .join(", ");
       await db.query(
@@ -123,6 +126,7 @@ async function upsertTool(
   const startingPriceRaw = readLocalized(fields, "startingPrice");
   const freeTierRaw = readLocalized(fields, "freeTier");
   const verifiedRaw = readLocalized(fields, "verified");
+  const featuredRaw = readLocalized(fields, "featured");
 
   if (!name || !slug) {
     throw new Error("Tool sync failed: missing required field(s) name/slug");
@@ -149,6 +153,7 @@ async function upsertTool(
         startingPrice: startingPriceRaw,
         freeTier: Boolean(freeTierRaw),
         verified: Boolean(verifiedRaw),
+        featured: Boolean(featuredRaw),
         source: "contentful-sync",
       },
     },
@@ -165,6 +170,7 @@ async function upsertTool(
           ? [{ startingPrice: startingPriceRaw }]
           : [],
       is_verified: Boolean(verifiedRaw),
+      is_featured: Boolean(featuredRaw),
       africa_friendly: true,
     },
     {
@@ -217,6 +223,7 @@ async function upsertArticle(
       tags,
       category_id: categoryId,
       status: isPublished ? "published" : "draft",
+      // Defaults for new rows only — never wipe Supabase editorial flags on republish.
       is_featured: false,
       is_ai_generated: false,
       is_premium: false,
@@ -251,7 +258,12 @@ async function upsertArticle(
     },
   ];
 
-  await upsertWithFallback("articles", payloads, "slug");
+  await upsertWithFallback("articles", payloads, "slug", [
+    "is_featured",
+    "is_premium",
+    "is_breaking",
+    "is_ai_generated",
+  ]);
 
   return {
     table: "articles",

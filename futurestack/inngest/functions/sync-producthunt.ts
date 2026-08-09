@@ -97,6 +97,10 @@ export const syncProductHuntTools = inngest.createFunction(
       for (const post of newPosts) {
         try {
           const row = await upsertPHPost(post);
+          if (!row) {
+            // Slug already present (inactive/rejected/race) — do not overwrite.
+            continue;
+          }
           results.push({
             slug: row.slug,
             name: row.name,

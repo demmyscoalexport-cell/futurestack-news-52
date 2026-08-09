@@ -113,11 +113,16 @@ export async function POST(req: NextRequest) {
 
     let inserted = 0;
     let failed = 0;
+    let raced = 0;
     const insertedNames: string[] = [];
 
     for (const post of newPosts) {
       try {
         const result = await upsertPHPost(post);
+        if (!result) {
+          raced++;
+          continue;
+        }
         insertedNames.push(result.name);
         inserted++;
       } catch {
@@ -132,7 +137,7 @@ export async function POST(req: NextRequest) {
         new: newPosts.length,
         inserted,
         failed,
-        skipped: allPosts.length - newPosts.length,
+        skipped: allPosts.length - newPosts.length + raced,
       },
       inserted_tools: insertedNames,
       topic_errors: topicErrors.length > 0 ? topicErrors : undefined,
